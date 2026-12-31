@@ -3,2627 +3,320 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Президентский Бравл: Зима</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>Тактический симулятор тревог и ударов — Украина и регионы РФ</title>
   <style>
-    /* Строгая изоляция тач-жестов, выделения и масштабирования */
+    :root {
+      --bg: #070b14;
+      --panel: rgba(11, 18, 32, 0.94);
+      --border: rgba(148, 163, 184, 0.28);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --warn: #facc15;
+      --danger: #ef4444;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #070b14;
-      color: #f8fafc;
-      font-family: 'Inter', 'Rubik', system-ui, -apple-system, sans-serif;
-      touch-action: none;
-      -webkit-touch-callout: none;
-      -webkit-user-select: none;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+      overflow: hidden; touch-action: none;
     }
-
-    canvas {
-      display: block;
-      touch-action: none;
-      user-select: none;
+    #mapCanvas {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      display: block; background: var(--bg); cursor: grab;
     }
-
-    /* Экраны лобби и матча */
-    .screen-layer {
-      display: none !important;
+    #mapCanvas.dragging { cursor: grabbing; }
+    .top-bar {
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 30;
+      display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+      pointer-events: none;
     }
-    .screen-layer.is-active {
-      display: flex !important;
+    .top-bar > * { pointer-events: auto; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 10px; border-radius: 10px;
+      background: var(--panel); border: 1px solid var(--border);
+      color: var(--text); font-size: 12px; font-weight: 600;
     }
-
-    /* Модальные окна скрыты до явного открытия */
-    .modal-backdrop {
-      display: none !important;
-      touch-action: manipulation;
+    button {
+      border: 1px solid var(--border); border-radius: 10px;
+      background: rgba(30, 41, 59, 0.92); color: var(--text);
+      padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
-    .modal-backdrop.is-open {
-      display: flex !important;
+    button.active { border-color: var(--accent); background: rgba(14, 165, 233, 0.28); color: #e0f2fe; }
+    #drawer {
+      position: fixed; top: 58px; left: 10px; width: min(390px, calc(100vw - 20px));
+      max-height: calc(100vh - 76px); overflow-y: auto; z-index: 40;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px; display: none; flex-direction: column; gap: 10px;
     }
-
-    .bs-panel {
-      background: linear-gradient(180deg, rgba(22, 33, 58, 0.94), rgba(10, 16, 30, 0.97));
-      border: 2px solid rgba(148, 163, 184, 0.28);
-      border-radius: 18px;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    #drawer.open { display: flex; }
+    .card {
+      border: 1px solid var(--border); border-radius: 11px; padding: 9px 10px;
+      background: rgba(15, 23, 42, 0.86); cursor: pointer; margin-bottom: 6px;
     }
-
-    .bs-btn {
-      border-radius: 16px;
-      border-bottom: 4px solid rgba(0, 0, 0, 0.45);
-      transition: transform 0.08s ease, filter 0.12s ease;
-    }
-    .bs-btn:active {
-      transform: translateY(2px);
-      border-bottom-width: 2px;
-    }
-
-    .rarity-epic {
-      background: linear-gradient(180deg, rgba(126, 34, 206, 0.72), rgba(24, 12, 48, 0.96)) !important;
-      border-color: #c084fc !important;
-      box-shadow: 0 0 22px rgba(192, 132, 252, 0.42);
-    }
-    .rarity-chromatic {
-      background: linear-gradient(180deg, rgba(29, 78, 216, 0.74), rgba(10, 22, 56, 0.96)) !important;
-      border-color: #60a5fa !important;
-      box-shadow: 0 0 22px rgba(59, 130, 246, 0.45);
-    }
-    .rarity-mythic {
-      background: linear-gradient(180deg, rgba(185, 28, 28, 0.74), rgba(45, 10, 16, 0.96)) !important;
-      border-color: #f87171 !important;
-      box-shadow: 0 0 22px rgba(239, 68, 68, 0.45);
-    }
-    .rarity-legendary {
-      background: linear-gradient(180deg, rgba(202, 138, 4, 0.74), rgba(48, 32, 6, 0.96)) !important;
-      border-color: #facc15 !important;
-      box-shadow: 0 0 22px rgba(250, 204, 21, 0.45);
-    }
+    .card.selected { border-color: var(--accent); background: rgba(14, 165, 233, 0.18); }
+    .news-box { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+    .news-item { font-size: 11px; padding: 6px 8px; border-radius: 8px; background: rgba(15,23,42,0.82); border-left: 3px solid var(--accent); }
+    .news-item.warn { border-left-color: var(--warn); }
+    .news-item.hit { border-left-color: var(--danger); }
   </style>
 </head>
 <body>
-  <!-- Основной полноэкранный холст -->
-  <canvas id="gameCanvas" class="fixed inset-0 w-full h-full"></canvas>
+  <canvas id="mapCanvas"></canvas>
 
-  <!-- ЛОББИ -->
-  <div id="lobbyHud" class="screen-layer is-active fixed inset-0 flex-col justify-between p-3 sm:p-5 pointer-events-none z-10">
-    <!-- Верхняя панель -->
-    <div class="flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
-      <div class="flex items-center gap-2 sm:gap-3">
-        <button id="openProfileBtn" class="bs-panel px-3 py-2 flex items-center gap-2.5 text-left hover:border-sky-400/80 transition">
-          <div id="lobbyAvatarBadge" class="w-10 h-10 rounded-xl bg-sky-500/25 border-2 border-sky-300/70 flex items-center justify-center font-black text-sky-200 text-base overflow-hidden">П</div>
-          <div>
-            <div id="lobbyNickName" class="text-xs sm:text-sm font-black tracking-wide text-white">Президент</div>
-            <div class="text-[11px] text-amber-300 font-bold">🏆 <span id="trophyCount">0</span> кубков</div>
-          </div>
-        </button>
-
-        <div class="bs-panel px-3 py-2 flex items-center gap-2 text-xs sm:text-sm font-black">
-          <span class="text-amber-300">🪙 <span id="coinsCount">0</span></span>
-          <span class="text-slate-600">|</span>
-          <span class="text-emerald-300">💊 <span id="pillsCount">0</span></span>
-        </div>
-      </div>
-
-      <button id="musicBtn" class="bs-btn bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs sm:text-sm font-black flex items-center gap-1.5">
-        <span>🎵</span><span id="musicLabel">ВКЛ</span>
-      </button>
-    </div>
-
-    <!-- Нижняя панель лобби -->
-    <div class="flex items-end justify-between gap-3 pointer-events-auto">
-      <!-- Слева: МАГАЗИН и БОЙЦЫ -->
-      <div class="flex flex-col gap-2.5">
-        <button id="openShopBtn" class="bs-btn bg-gradient-to-b from-amber-400 to-orange-600 text-slate-950 px-4 py-3 font-black text-sm sm:text-base flex items-center gap-2">
-          <span>🛍️</span><span>МАГАЗИН</span>
-        </button>
-        <button id="openBrawlersBtn" class="bs-btn bg-gradient-to-b from-purple-500 to-indigo-700 text-white px-4 py-3 font-black text-sm sm:text-base flex items-center gap-2">
-          <span>🎖️</span><span>БОЙЦЫ</span>
-        </button>
-      </div>
-
-      <!-- Справа: режим и ИГРАТЬ -->
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-end gap-2.5">
-        <button id="openModesBtn" class="bs-panel px-4 py-3 text-left hover:border-sky-400/70 transition">
-          <div class="text-[10px] uppercase tracking-wider text-sky-300 font-bold">Боец: <span id="lobbyFighterName">Зеленский</span></div>
-          <div id="lobbyModeName" class="text-sm sm:text-base font-black text-white">Парное столкновение</div>
-          <div class="text-[11px] text-slate-300">Зимняя арена • Сменить режим</div>
-        </button>
-
-        <button id="playBtn" class="bs-btn bg-gradient-to-b from-yellow-300 via-amber-400 to-orange-500 text-slate-950 px-7 py-4 font-black text-lg sm:text-xl tracking-wide">
-          ИГРАТЬ
-        </button>
-      </div>
-    </div>
+  <div class="top-bar">
+    <button id="btn-menu" class="active">Меню</button>
+    <div class="pill" id="hud-alerts">Тревог: 0</div>
+    <div class="pill" id="hud-units">Носителей: 0 · Целей: 0</div>
+    <button id="btn-clear">Очистить</button>
   </div>
 
-  <!-- HUD МАТЧА -->
-  <div id="matchHud" class="screen-layer fixed inset-0 flex-col justify-between p-3 sm:p-4 pointer-events-none z-10">
-    <!-- Верхний HUD -->
-    <div class="flex items-start justify-between gap-2 pointer-events-auto">
-      <div class="bs-panel px-3 py-2 w-56 sm:w-72">
-        <div class="flex items-center justify-between text-xs font-black mb-1">
-          <span class="text-emerald-300">☠ <span id="hudFighterName">Зеленский</span></span>
-          <span id="hudHpText" class="text-white">125/125</span>
-        </div>
-        <div class="w-full h-4 rounded-full bg-slate-950 border border-slate-700 overflow-hidden">
-          <div id="hudHpBar" class="h-full bg-gradient-to-r from-emerald-500 to-lime-400 transition-all duration-75" style="width: 100%;"></div>
-        </div>
-        <div id="hudAmmoBar" class="mt-1.5 flex gap-1"></div>
-      </div>
-
-      <div class="bs-panel px-3 py-2 flex items-center gap-2.5 text-xs font-black">
-        <span id="matchModeBadge" class="text-sky-300">ОДИНОЧНОЕ</span>
-        <span class="text-slate-600">|</span>
-        <span id="matchCounter" class="text-emerald-300">10 ИГР.</span>
-        <span class="text-slate-600">|</span>
-        <span id="matchTimer" class="text-amber-300">02:00</span>
-        <button id="exitMatchBtn" class="ml-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white">ВЫХОД</button>
-      </div>
+  <aside id="drawer" class="open">
+    <div style="display:flex;gap:6px;">
+      <button id="tab-carriers" class="active">Носители</button>
+      <button id="tab-ad">ПВО</button>
+      <button id="tab-news">Новости</button>
     </div>
-
-    <!-- Субтитры реплик ульт -->
-    <div class="flex justify-center">
-      <div id="subtitleBox" class="hidden px-4 py-2 rounded-2xl bg-slate-950/90 border-2 border-amber-400 text-amber-200 font-black text-sm sm:text-base shadow-xl"></div>
-    </div>
-
-    <!-- Нижние стики и кнопки управления -->
-    <div class="flex items-end justify-between w-full pointer-events-none">
-      <!-- Левый стик движения -->
-      <div id="moveStickZone" class="relative w-32 h-32 sm:w-36 sm:h-36 rounded-full bg-slate-900/55 border-2 border-slate-400/35 pointer-events-auto flex items-center justify-center">
-        <div id="moveStickKnob" class="w-14 h-14 rounded-full bg-sky-400/80 border-2 border-white shadow-lg"></div>
-      </div>
-
-      <!-- Правые кнопки: компактная раскладка (УЛЬТА и БОМБЫ чуть выше/левее, ПРИЦЕЛ в углу) -->
-      <div class="flex items-end gap-2.5 pointer-events-auto">
-        <div class="flex flex-col items-center gap-2 mb-1">
-          <button id="dropOilBtn" class="hidden bs-btn w-14 h-14 rounded-full bg-amber-600 border-2 border-amber-200 text-white font-black text-[11px] flex-col items-center justify-center">
-            <span>🛢️</span>
-            <span id="oilLeftText">3</span>
-          </button>
-
-          <button id="superBtn" class="bs-btn w-16 h-16 rounded-full bg-slate-800/90 border-4 border-slate-600 text-white font-black flex flex-col items-center justify-center relative overflow-hidden">
-            <span id="superIcon" class="text-xl">🌿</span>
-            <span id="superChargeText" class="text-[9px] text-amber-300">0/500</span>
-          </button>
-        </div>
-
-        <button id="aimBtn" class="bs-btn w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-gradient-to-b from-rose-500 to-red-700 border-4 border-rose-200/80 text-white font-black text-sm flex flex-col items-center justify-center shadow-2xl">
-          <span class="text-2xl">🎯</span>
-          <span>ПРИЦЕЛ</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-
-  <!-- МОДАЛКА: ПРОФИЛЬ -->
-  <div id="profileModal" class="modal-backdrop fixed inset-0 bg-black/80 items-center justify-center p-4 z-40">
-    <div class="bs-panel w-full max-w-lg p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="text-xl font-black text-sky-300" data-i18n="profileTitle">👤 ПРОФИЛЬ</h2>
-        <div class="flex items-center gap-2">
-          <button id="openSettingsFromProfileBtn" class="bs-btn bg-slate-700 hover:bg-slate-600 px-3 py-1.5 text-xs font-black text-amber-200">⚙️ <span data-i18n="settingsBtn">Настройки</span></button>
-          <button data-close="profileModal" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-black">✕</button>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-4 p-3.5 rounded-2xl bg-slate-900/85 border border-slate-700">
-        <label class="relative w-16 h-16 rounded-2xl bg-sky-500/20 border-2 border-sky-300 flex items-center justify-center text-2xl font-black text-sky-200 overflow-hidden cursor-pointer shrink-0" title="Загрузить аватарку">
-          <img id="profileAvatarImg" src="" alt="" class="hidden w-full h-full object-cover" />
-          <span id="profileAvatarLetter">П</span>
-          <input id="avatarFileInput" type="file" accept="image/*" class="hidden" />
-        </label>
-        <div class="flex-1 space-y-1.5">
-          <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-bold" data-i18n="nickLabel">Никнейм</label>
-          <input id="profileNickInput" type="text" maxlength="20" class="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-black text-white focus:outline-none focus:border-sky-400" />
-          <div class="text-[11px] text-slate-400" data-i18n="avatarHint">Нажмите на аватарку, чтобы загрузить свою картинку.</div>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-        <div class="p-3 rounded-xl bg-slate-900/80 border border-emerald-500/30">
-          <div class="text-slate-400" data-i18n="statWins">Побед</div>
-          <div id="statWins" class="text-lg font-black text-emerald-300">0</div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-900/80 border border-rose-500/30">
-          <div class="text-slate-400" data-i18n="statLosses">Поражений</div>
-          <div id="statLosses" class="text-lg font-black text-rose-300">0</div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-900/80 border border-sky-500/30">
-          <div class="text-slate-400" data-i18n="statPlaytime">Время в игре</div>
-          <div id="statPlaytime" class="text-lg font-black text-sky-300">0м</div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-900/80 border border-amber-500/30">
-          <div class="text-slate-400" data-i18n="statMaxTrophies">Макс. кубков</div>
-          <div id="statMaxTrophies" class="text-lg font-black text-amber-300">0</div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-900/80 border border-purple-500/30 col-span-2 sm:col-span-2">
-          <div class="text-slate-400" data-i18n="statDays">Дней в игре</div>
-          <div id="statDays" class="text-lg font-black text-purple-300">1 д.</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- МОДАЛКА: НАСТРОЙКИ -->
-  <div id="settingsModal" class="modal-backdrop fixed inset-0 bg-black/80 items-center justify-center p-4 z-50">
-    <div class="bs-panel w-full max-w-md p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="text-xl font-black text-amber-300">⚙️ <span data-i18n="settingsTitle">НАСТРОЙКИ</span></h2>
-        <button data-close="settingsModal" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-black">✕</button>
-      </div>
-
-      <div class="space-y-1.5">
-        <div class="text-xs font-black text-sky-300" data-i18n="langLabel">1. Язык</div>
-        <div class="grid grid-cols-2 gap-2">
-          <button data-lang="ru" class="lang-btn bs-btn bg-slate-800 py-2 text-xs font-black">Русский</button>
-          <button data-lang="uk" class="lang-btn bs-btn bg-slate-800 py-2 text-xs font-black">Українська</button>
-          <button data-lang="en" class="lang-btn bs-btn bg-slate-800 py-2 text-xs font-black">English</button>
-          <button data-lang="pl" class="lang-btn bs-btn bg-slate-800 py-2 text-xs font-black">Polski</button>
-        </div>
-      </div>
-
-      <div class="space-y-1.5">
-        <div class="text-xs font-black text-emerald-300" data-i18n="fpsLabel">2. Качество FPS / прорисовки</div>
-        <div class="grid grid-cols-3 gap-2">
-          <button data-fps="30" class="fps-btn bs-btn bg-slate-800 py-2 text-xs font-black">30 FPS</button>
-          <button data-fps="60" class="fps-btn bs-btn bg-slate-800 py-2 text-xs font-black">60 FPS</button>
-          <button data-fps="120" class="fps-btn bs-btn bg-slate-800 py-2 text-xs font-black">MAX FPS</button>
-        </div>
-      </div>
-
-      <div class="space-y-1.5">
-        <div class="flex items-center justify-between text-xs font-black text-rose-300">
-          <span data-i18n="diffLabel">3. Сложность</span>
-          <span id="diffFighterCupInfo" class="text-[11px] text-amber-300">Боец: 0 🏆</span>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <button data-diff="easy" class="diff-btn bs-btn bg-emerald-700 py-2 text-xs font-black" data-i18n="diffEasy">Лёгкая</button>
-          <button data-diff="medium" class="diff-btn bs-btn bg-sky-700 py-2 text-xs font-black" data-i18n="diffMedium">Средняя</button>
-          <button data-diff="hard" class="diff-btn bs-btn bg-amber-700 py-2 text-xs font-black" data-i18n="diffHard">Тяжёлая</button>
-          <button data-diff="hardcore" class="diff-btn bs-btn bg-rose-700 py-2 text-xs font-black" data-i18n="diffHardcore">Хардкорная</button>
-        </div>
-        <div id="diffLockNote" class="text-[11px] text-slate-300 leading-snug"></div>
-      </div>
-
-      <div class="p-3 rounded-2xl bg-slate-900/85 border border-sky-500/35 space-y-2">
-        <div class="flex items-center justify-between text-xs font-black">
-          <span class="text-sky-300">4. Обновления сборки</span>
-          <span id="buildVersionBadge" class="px-2 py-0.5 rounded-lg bg-slate-800 text-amber-300">v21.0</span>
-        </div>
-        <div id="updateStatusText" class="text-[11px] text-slate-300 leading-snug">Локальный файл: можно проверить манифест или применить файл обновления (.html).</div>
-        <div class="flex flex-wrap gap-2">
-          <button id="checkUpdateBtn" class="bs-btn flex-1 bg-sky-600 hover:bg-sky-500 text-white py-2 px-3 text-xs font-black">Проверить обновление</button>
-          <label class="bs-btn flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2 px-3 text-xs font-black text-center cursor-pointer">
-            <span>Установить .html</span>
-            <input id="updateFileInput" type="file" accept=".html,text/html" class="hidden" />
-          </label>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- МОДАЛКА: МАГАЗИН -->
-  <div id="shopModal" class="modal-backdrop fixed inset-0 bg-black/75 items-center justify-center p-4 z-30">
-    <div class="bs-panel w-full max-w-xl max-h-[85vh] overflow-y-auto p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="text-xl font-black text-amber-300">🛍️ МАГАЗИН</h2>
-        <button data-close="shopModal" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-black">✕</button>
-      </div>
-      <div class="grid grid-cols-1 gap-3">
-        <div class="p-4 rounded-2xl bg-slate-900/80 border border-rose-400/50 space-y-2">
-          <div class="flex items-center justify-center"><svg class="w-14 h-10 mx-auto" viewBox="0 0 64 40" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="8" width="52" height="24" rx="12" fill="#ef4444" stroke="#0f172a" stroke-width="3"/><path d="M32 9.5H46C52.6 9.5 58 14.2 58 20C58 25.8 52.6 30.5 46 30.5H32V9.5Z" fill="#f8fafc"/><line x1="32" y1="9.5" x2="32" y2="30.5" stroke="#0f172a" stroke-width="2.5"/></svg></div>
-          <div class="font-black text-rose-300 text-center">Таблетка (+1 ур.)</div>
-          <div class="text-xs text-slate-300 text-center">Строго +1 уровень бойцу (до 20 ур.). Другой прокачки нет.</div>
-          <button id="buyPillsBtn" class="bs-btn w-full bg-rose-500 text-white py-2.5 font-black text-xs">50 000 🪙</button>
-        </div>
-        <div class="p-4 rounded-2xl bg-slate-900/80 border border-amber-400/50 space-y-2">
-          <div class="flex items-center justify-center"><svg class="w-14 h-12 mx-auto" viewBox="0 0 64 52" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M23 14V9C23 6.8 24.8 5 27 5H37C39.2 5 41 6.8 41 9V14" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/><rect x="6" y="14" width="52" height="32" rx="7" fill="#78350f" stroke="#0f172a" stroke-width="3"/><rect x="27" y="24" width="10" height="12" rx="2" fill="#fbbf24" stroke="#0f172a" stroke-width="2"/><line x1="6" y1="30" x2="58" y2="30" stroke="#fbbf24" stroke-width="2.5"/></svg></div>
-          <div class="font-black text-amber-300 text-center">Президентский чемоданчик</div>
-          <div class="text-xs text-slate-300 text-center">Монеты, капсулы и редкие джекпоты.</div>
-          <button id="buyCrateBtn" class="bs-btn w-full bg-amber-400 text-slate-950 py-2.5 font-black text-xs">Открыть (1750 🪙)</button>
-          <button data-chances="briefcase" class="open-chances-btn w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 font-black text-xs">Шансы</button>
-        </div>
-        <div class="p-4 rounded-2xl bg-slate-900/80 border border-sky-400/50 space-y-2">
-          <div class="flex items-center justify-center"><svg class="w-14 h-12 mx-auto" viewBox="0 0 64 54" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="9" y="20" width="46" height="29" rx="5" fill="#dc2626" stroke="#0f172a" stroke-width="3"/><rect x="6" y="13" width="52" height="10" rx="4" fill="#ef4444" stroke="#0f172a" stroke-width="3"/><rect x="28" y="13" width="8" height="36" fill="#facc15"/><path d="M32 13C27 6 17 5 17 10C17 13 25 13 32 13Z" fill="#fde047" stroke="#0f172a" stroke-width="2"/><path d="M32 13C37 6 47 5 47 10C47 13 39 13 32 13Z" fill="#fde047" stroke="#0f172a" stroke-width="2"/></svg></div>
-          <div class="font-black text-sky-300 text-center">Новогодний подарочек</div>
-          <div class="text-xs text-slate-300 text-center">Король (Польша), Зеленский, монеты и кубки.</div>
-          <button id="buyNewYearBtn" class="bs-btn w-full bg-sky-500 text-slate-950 py-2.5 font-black text-xs">Открыть (3500 🪙)</button>
-          <button data-chances="newyear" class="open-chances-btn w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-200 font-black text-xs">Шансы</button>
-        </div>
-        <div class="p-4 rounded-2xl bg-slate-900/80 border border-fuchsia-400/50 space-y-2">
-          <div class="flex items-center justify-center"><svg class="w-14 h-12 mx-auto" viewBox="0 0 64 56" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M32 4C42 13 46 24 46 38H18C18 24 22 13 32 4Z" fill="#e2e8f0" stroke="#0f172a" stroke-width="3"/><path d="M18 33L9 44L19 43Z" fill="#d946ef" stroke="#0f172a" stroke-width="2.5"/><path d="M46 33L55 44L45 43Z" fill="#d946ef" stroke="#0f172a" stroke-width="2.5"/><circle cx="32" cy="24" r="6" fill="#38bdf8" stroke="#0f172a" stroke-width="2.5"/><path d="M25 46L32 55L39 46Z" fill="#f97316"/></svg></div>
-          <div class="font-black text-fuchsia-300 text-center">Ракетный ящик (Ящик диктатора)</div>
-          <div class="text-xs text-slate-300 text-center">Любой президент + 0,1% пусто.</div>
-          <button id="buyRocketBtn" class="bs-btn w-full bg-fuchsia-600 text-white py-2.5 font-black text-xs">Открыть (6750 🪙)</button>
-          <button data-chances="rocket" class="open-chances-btn w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-fuchsia-200 font-black text-xs">Шансы</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- МОДАЛКА: ОТКРЫТИЕ ЯЩИКА -->
-  <div id="crateModal" class="modal-backdrop fixed inset-0 bg-black/80 items-center justify-center p-4 z-40">
-    <div class="bs-panel w-full max-w-sm p-6 text-center space-y-4">
-      <div class="text-6xl animate-bounce">🎁</div>
-      <h3 class="text-xl font-black text-amber-300">Зимний ящик открыт!</h3>
-      <p id="crateRewardText" class="text-sm font-bold text-slate-200">+150 монет и +3 таблетки</p>
-      <button data-close="crateModal" class="bs-btn w-full bg-amber-400 text-slate-950 py-2.5 font-black">ЗАБРАТЬ</button>
-    </div>
-  </div>
-
-  <!-- МОДАЛКА: БОЙЦЫ (СЕТКА ИКОНОК) -->
-  <div id="brawlersModal" class="modal-backdrop fixed inset-0 bg-black/75 items-center justify-center p-4 z-30">
-    <div class="bs-panel w-full max-w-2xl p-5 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-3">
-          <h2 class="text-xl font-black text-purple-300">🎖️ БОЙЦЫ</h2>
-          <span id="brawlersCountBadge" class="px-2.5 py-1 rounded-xl bg-purple-500/20 border border-purple-400/50 text-xs font-black text-purple-200">0 из 0</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <select id="brawlersSortSelect" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-black text-amber-200">
-            <option value="release" selected>По порядку (1–5)</option>
-            <option value="rarity">По редкости</option>
-            <option value="dmg">По урону</option>
-            <option value="hp">По ХП</option>
-          </select>
-          <button data-close="brawlersModal" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-black">✕</button>
-        </div>
-      </div>
-      <div id="brawlersGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
-    </div>
-  </div>
-
-  <!-- МОДАЛКА: КАРТОЧКА БОЙЦА -->
-  <div id="cardModal" class="modal-backdrop fixed inset-0 bg-black/80 items-center justify-center p-4 z-40">
-    <div id="cardPanel" class="bs-panel w-full max-w-2xl p-5 space-y-4 rarity-epic">
-      <div class="flex items-center justify-between">
-        <div>
-          <span id="cardRarity" class="text-xs font-black uppercase tracking-wider text-purple-300">ЭПИЧЕСКИЙ</span>
-          <h3 id="cardName" class="text-2xl font-black">Зеленский</h3>
-        </div>
-        <button data-close="cardModal" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-black">✕</button>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-        <div class="flex flex-col items-center gap-2">
-          <canvas id="cardCanvas" width="220" height="220" class="rounded-2xl bg-slate-950/80 border-2 border-slate-700"></canvas>
-          <div id="cardLevelMeta" class="text-xs font-bold text-slate-300">Уровень 1/20</div>
-        </div>
-
-        <div class="space-y-3">
-          <div class="flex flex-wrap gap-1.5">
-            <button data-tab="attack" class="card-tab px-2.5 py-1 rounded-lg bg-purple-600 text-xs font-black">АТАКА</button>
-            <button data-tab="super" class="card-tab px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-black">УЛЬТА</button>
-            <button data-tab="stats" class="card-tab px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-black">СТАТЫ</button>
-            <button data-tab="desc" class="card-tab px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-black">ОПИСАНИЕ</button>
-          </div>
-          <div id="cardTabBody" class="p-3 rounded-xl bg-slate-900/80 border border-slate-700 text-xs sm:text-sm text-slate-200 min-h-[104px]"></div>
-
-          <div class="flex gap-2">
-            <button id="upgradeBrawlerBtn" class="bs-btn flex-1 bg-emerald-500 text-slate-950 py-2.5 font-black text-xs sm:text-sm">💊 КАПНУТЬ (+1 ур.)</button>
-            <button id="selectBrawlerBtn" class="bs-btn bg-sky-500 text-slate-950 px-3 py-2.5 font-black text-xs sm:text-sm">ВЫБРАТЬ</button>
-          </div>
-
-          <button id="trainBrawlerBtn" class="bs-btn w-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 py-2.5 font-black text-sm">
-            🎯 ТРЕНИРОВКА
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- МОДАЛКА: ВЫБОР РЕЖИМА -->
-  <div id="modesModal" class="modal-backdrop fixed inset-0 bg-black/75 items-center justify-center p-4 z-30">
-    <div class="bs-panel w-full max-w-xl p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="text-xl font-black text-sky-300">🗺️ ВЫБОР РЕЖИМА</h2>
-        <button data-close="modesModal" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-black">✕</button>
-      </div>
-      <div id="modesList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
-    </div>
-  </div>
-
-  <!-- МОДАЛКА: РЕЗУЛЬТАТ -->
-  <div id="resultModal" class="modal-backdrop fixed inset-0 bg-black/80 items-center justify-center p-4 z-40">
-    <div class="bs-panel w-full max-w-sm p-6 text-center space-y-4">
-      <h3 id="resultTitle" class="text-2xl font-black text-amber-300">ПОБЕДА!</h3>
-      <p id="resultSub" class="text-sm text-slate-200">+80 монет и +1 таблетка</p>
-      <div class="flex gap-2">
-        <button id="retryMatchBtn" class="bs-btn flex-1 bg-amber-400 text-slate-950 py-2.5 font-black">ЕЩЁ РАЗ</button>
-        <button id="backLobbyBtn" class="bs-btn flex-1 bg-slate-700 text-white py-2.5 font-black">В ЛОББИ</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- МОДАЛКА: ШАНСЫ ЯЩИКА -->
-  <div id="chancesModal" class="modal-backdrop fixed inset-0 bg-black/80 items-center justify-center p-4 z-50">
-    <div class="bs-panel w-full max-w-md p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 id="chancesTitle" class="text-lg font-black text-sky-300">Шансы ящика</h3>
-        <button data-close="chancesModal" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-black">✕</button>
-      </div>
-      <div id="chancesList" class="space-y-2 text-xs sm:text-sm font-bold text-slate-200"></div>
-      <button data-close="chancesModal" class="bs-btn w-full bg-sky-500 text-slate-950 py-2 font-black">ПОНЯТНО</button>
-    </div>
-  </div>
-
-  <!-- Тост -->
-  <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-slate-950/95 border border-sky-400 text-sky-200 font-black text-xs sm:text-sm z-50 pointer-events-none"></div>
+    <div id="drawer-body"></div>
+    <div class="news-box" id="news-box"></div>
+  </aside>
 
   <script>
     (() => {
-      'use strict';
+      const canvas = document.getElementById("mapCanvas");
+      const ctx = canvas.getContext("2d");
+      const KYIV = { lat: 50.45, lon: 30.52 };
 
-      const STORAGE_KEY = 'president_brawl_winter_v2';
-      const BUILD_VERSION = 'v21.0';
-      const UPDATE_MANIFEST_URL = ''; // Опционально: URL JSON-манифеста вида {"version":"v21.1","url":"https://...","notes":"..."}
-      const MAX_LEVEL = 20;
-      const SUPER_COST = 500;
-
-      const ROSTER = {
-        zelensky: {
-          id: 'zelensky',
-          name: 'Зеленский',
-          rarity: 'ЭПИЧЕСКИЙ',
-          rarityClass: 'rarity-epic',
-          color: '#a855f7',
-          accent: '#4ade80',
-          baseHp: 125,
-          baseDmg: 22,
-          baseSpeed: 230,
-          rarityRank: 1,
-          releaseOrder: 1,
-          ammo: 4,
-          reloadSec: 5,
-          attackTitle: 'Двойные УЗИ (2 ряда по 3)',
-          attackDesc: '6 пуль в двух параллельных рядах (по 3 с каждого УЗИ/револьвера).',
-          superTitle: 'Зеленёмёт (10 сек)',
-          superDesc: 'На 10 сек даёт +100 HP (возвращаются в конце) и бьёт лучом по цели по 20 урона/сек.',
-          desc: 'Эпический боец без шапки: причёска, усы и щетина.'
-        },
-        putin: {
-          id: 'putin',
-          name: 'Путин',
-          rarity: 'ЛЕГЕНДАРНЫЙ',
-          rarityClass: 'rarity-legendary',
-          color: '#eab308',
-          accent: '#22c55e',
-          baseHp: 150,
-          baseDmg: 50,
-          baseSpeed: 210,
-          rarityRank: 4,
-          releaseOrder: 5,
-          ammo: 2,
-          reloadSec: 6,
-          attackTitle: 'Зелёный танк (2×50)',
-          attackDesc: 'Выезжает зелёный танк, делает 2 выстрела по 50 урона и исчезает.',
-          superTitle: 'Колонна из 5 танков',
-          superDesc: 'Чередует фразы «На Малую Токмачку» и «Хочется движухи», призывает 5 зелёных танков по 200 урона.',
-          desc: 'Лысый легендарный боец на зелёной бронетехнике.'
-        },
-        trump: {
-          id: 'trump',
-          name: 'Трамп',
-          rarity: 'ХРОМАТИЧЕСКИЙ',
-          rarityClass: 'rarity-chromatic',
-          color: '#fb7185',
-          accent: '#f97316',
-          baseHp: 140,
-          baseDmg: 62,
-          baseSpeed: 225,
-          rarityRank: 3,
-          releaseOrder: 2,
-          ammo: 4,
-          reloadSec: 6,
-          attackTitle: 'Прыжок и огненный след',
-          attackDesc: 'Прыжок на ~5 клеток с кругом приземления (60–65 урона) и следом на 5 сек (12 урона/сек).',
-          superTitle: 'Нефтяной подъём (15 сек)',
-          superDesc: 'Фраза «Я закончу войну за 24 часа», полёт 15 сек и 3 нефтяные бомбы (ямы мгновенного выбывания на 10 сек после посадки).',
-          desc: 'Хроматический боец с причёской и высотной ультой.'
-        },
-        macron: {
-          id: 'macron',
-          name: 'Макрон',
-          rarity: 'МИФИЧЕСКИЙ',
-          rarityClass: 'rarity-mythic',
-          color: '#f472b6',
-          accent: '#ec4899',
-          baseHp: 125,
-          baseDmg: 110,
-          baseSpeed: 235,
-          rarityRank: 2,
-          releaseOrder: 4,
-          ammo: 3,
-          reloadSec: 7,
-          attackTitle: 'Воздушный поцелуй',
-          attackDesc: 'Линейный поцелуй на 110 базового урона.',
-          superTitle: 'Зона любви (4 сек)',
-          superDesc: 'Фраза «Зеля, я тебя люблю». Розовый круг на 4 сек: замедление в 2 раза и 40 урона/сек.',
-          desc: 'Мифический боец с контролем зоны.'
-        },
-        lukashenko: {
-          id: 'lukashenko',
-          name: 'Лукашенко',
-          rarity: 'ХРОМАТИЧЕСКИЙ',
-          rarityClass: 'rarity-chromatic',
-          color: '#fb7185',
-          accent: '#a3e635',
-          baseHp: 150,
-          baseDmg: 10,
-          baseSpeed: 220,
-          rarityRank: 3,
-          releaseOrder: 3,
-          ammo: 3,
-          reloadSec: 6,
-          attackTitle: 'Картофельный залп (10×10)',
-          attackDesc: 'Длинная залповая очередь: 10 картошек по 10 урона.',
-          superTitle: 'Трактор с 4 ракетами',
-          superDesc: 'Кричит «Дайте картошки», садится в трактор (-500 HP на трансформации, возвращаются после) и запускает 4 ракеты по карте.',
-          desc: 'Хроматический боец: картофельная атака и ракетный трактор.'
-        }
-      ,
-        yanukovych: {
-          id: 'yanukovych',
-          name: 'Янукович',
-          rarity: 'ЛЕГЕНДАРНЫЙ',
-          rarityClass: 'rarity-legendary',
-          color: '#eab308',
-          accent: '#facc15',
-          baseHp: 200,
-          baseDmg: 50,
-          baseSpeed: 205,
-          rarityRank: 4,
-          releaseOrder: 6,
-          ammo: 3,
-          reloadSec: 5.5,
-          attackTitle: 'Денежная ракетница (4×50)',
-          attackDesc: 'Выпускает 4 снаряда по 4 точкам впереди (по 50 базового урона, всего 200).',
-          superTitle: '«Остановитесь!» (7,5 сек)',
-          superDesc: 'Замораживает всех бойцов на 7,5 сек и наносит 3 удара денежной ёлкой по каждому бойцу (10 урона/сек).',
-          desc: 'Легендарный тяжеловес: 200 базового HP за счёт массы, денежная ракетница и заморозка.'
-        }
-      };
-
-      const MODES = [
-        { id: 'solo', name: 'Одиночное столкновение', desc: '10 игроков. Показывает, сколько игроков осталось.' },
-        { id: 'duo', name: 'Парное столкновение', desc: '5 команд по 2 бойца (10). Показывает, сколько команд осталось.' },
-        { id: 'trio', name: 'Тройное столкновение', desc: '3 команды по 3 бойца (9). Показывает, сколько команд осталось.' },
-        { id: 'potato', name: 'Горячая картошка', desc: '3 на 3. Картошка в центре: +2 очка/сек, -1 HP/сек. Первые 40 очков — победа.' },
-        { id: 'ball', name: 'Президент Бол', desc: '3 на 3. Гол -> пауза 3 сек -> следующий раунд. Победа до 2 голов.' },
-        { id: 'gems', name: 'Захват кристаллов', desc: '3 на 3. Собирайте кристаллы в центре и удерживайте преимущество.' },
-        { id: 'boss_survival', name: 'Выживание с боссом', desc: '5 бойцов против гигантского робота-Сталина (50 000 HP). 5 уровней сложности и награды.' }
+      const CARRIERS = [
+        { id: "tu160", name: "Ту-160", kind: "air", ammo: 12, mun: "Х-101", speed: 890, rangeKm: 3500, nationwide: true },
+        { id: "tu95ms", name: "Ту-95МС", kind: "air", ammo: 8, mun: "Х-55/Х-101", speed: 860, rangeKm: 1800, nationwide: false },
+        { id: "mig31k", name: "МиГ-31К", kind: "air", ammo: 1, mun: "Кинжал", speed: 4600, rangeKm: 1000, nationwide: false },
+        { id: "iskander", name: "Искандер", kind: "ground", ammo: 2, mun: "Искандер-М", speed: 3600, rangeKm: 500, nationwide: false },
+        { id: "oreshnik", name: "Орешник", kind: "ground", ammo: 1, mun: "Орешник", speed: 11400, rangeKm: 2200, nationwide: false }
       ];
 
-      const defaultState = () => ({
-        trophies: 0,
-        maxTrophies: 0,
-        brawlerTrophies: { zelensky: 0, putin: 0, trump: 0, macron: 0, karl: 0, lukashenko: 0, yanukovych: 0 },
-        unlocked: { zelensky: true, putin: true, trump: true, macron: true, karl: false, lukashenko: false, yanukovych: true },
-        coins: 55000,
-        pills: 10,
-        selected: 'zelensky',
-        modeId: 'duo',
-        putinUltToggle: 0,
-        levels: { zelensky: 1, putin: 1, trump: 1, macron: 1, karl: 1, lukashenko: 1, yanukovych: 1 },
-        profile: { nick: 'Президент', avatar: '' },
-        stats: { wins: 0, losses: 0, playtimeSec: 0, firstSeenMs: Date.now() },
-        settings: { lang: 'ru', fpsCap: 60, difficulty: 'medium' },
-        bossTier: 1,
-        bossWins: { 1: false, 2: false, 3: false, 4: false, 5: false }
-      });
+      const AD_LIST = [
+        { id: "patriot", name: "Patriot", rangeKm: 160, ammo: 16 },
+        { id: "reb", name: "РЭБ", rangeKm: 145, ammo: 5, isReb: true },
+        { id: "gepard", name: "Гепард", rangeKm: 28, ammo: 36 }
+      ];
 
-      let state = loadState();
-      function loadState() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) return defaultState();
-          const parsed = JSON.parse(raw);
-          const def = defaultState();
-          return {
-            ...def,
-            ...parsed,
-            levels: { ...def.levels, ...(parsed.levels || {}) },
-            brawlerTrophies: { ...def.brawlerTrophies, ...(parsed.brawlerTrophies || {}) },
-            profile: { ...def.profile, ...(parsed.profile || {}) },
-            stats: { ...def.stats, ...(parsed.stats || {}) },
-            settings: { ...def.settings, ...(parsed.settings || {}) },
-            bossWins: { ...def.bossWins, ...(parsed.bossWins || {}) }
-          };
-        } catch {
-          return defaultState();
-        }
-      }
-      function saveState() {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
-      }
+      const REGIONS = [
+        { id: "kyiv", name: "Киев", lat: 50.45, lon: 30.52, poly: [[29.8,50.9],[31.3,50.9],[31.3,50.0],[29.8,50.0]] },
+        { id: "khk", name: "Харьковская", lat: 49.9, lon: 36.3, poly: [[35.3,50.9],[37.8,50.9],[37.8,49.0],[35.3,49.0]] },
+        { id: "dnp", name: "Днепропетровская", lat: 48.5, lon: 34.9, poly: [[33.4,49.2],[36.4,49.2],[36.4,47.7],[33.4,47.7]] },
+        { id: "ods", name: "Одесская", lat: 46.6, lon: 30.2, poly: [[28.5,47.8],[31.2,47.8],[31.2,45.6],[28.5,45.6]] },
+        { id: "lvv", name: "Львовская", lat: 49.8, lon: 24.0, poly: [[22.8,50.6],[25.3,50.6],[25.3,49.0],[22.8,49.0]] }
+      ];
 
-      function grantVictoryReward(modeId) {
-        const trophyMap = { solo: 13, duo: 12, trio: 11, potato: 10, ball: 10, gems: 10 };
-        const tGain = trophyMap[modeId] || 10;
-        const cGain = 100;
-        state.coins += cGain;
-        state.trophies += tGain;
-        const bId = state.selected;
-        state.brawlerTrophies = state.brawlerTrophies || { zelensky: 0, putin: 0, trump: 0, macron: 0 };
-        state.brawlerTrophies[bId] = (state.brawlerTrophies[bId] || 0) + tGain;
-        saveState();
-        refreshHud();
-        return { cGain, tGain };
-      }
-
-      function getStats(id) {
-        const b = ROSTER[id];
-        const lvl = Math.max(1, Math.min(MAX_LEVEL, state.levels[id] || 1));
-        const steps = lvl - 1;
-        return {
-          level: lvl,
-          hp: b.baseHp + steps * 10,
-          dmg: Math.round(b.baseDmg * (1 + steps * 0.1)),
-          speed: b.baseSpeed + steps * 2
-        };
-      }
-
-      // Web Audio API музыка
-      let audioCtx = null;
-      let musicTimer = null;
-      let musicOn = false;
-      const notes = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 783.99];
-      let noteIdx = 0;
-
-      function toggleMusic() {
-        musicOn = !musicOn;
-        document.getElementById('musicLabel').textContent = musicOn ? 'ВЫКЛ' : 'ВКЛ';
-        if (musicOn) {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (!audioCtx && AC) audioCtx = new AC();
-          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-          clearInterval(musicTimer);
-          musicTimer = setInterval(() => {
-            if (!musicOn || !audioCtx) return;
-            try {
-              const now = audioCtx.currentTime;
-              const osc = audioCtx.createOscillator();
-              const gain = audioCtx.createGain();
-              osc.type = 'triangle';
-              osc.frequency.setValueAtTime(notes[noteIdx % notes.length], now);
-              noteIdx++;
-              gain.gain.setValueAtTime(0.001, now);
-              gain.gain.exponentialRampToValueAtTime(0.035, now + 0.03);
-              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
-              osc.connect(gain);
-              gain.connect(audioCtx.destination);
-              osc.start(now);
-              osc.stop(now + 0.36);
-            } catch {}
-          }, 420);
-        } else {
-          clearInterval(musicTimer);
-          musicTimer = null;
-        }
-      }
-
-      // Модалки и тосты
-      function openModal(id) {
-        document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('is-open'));
-        document.getElementById(id)?.classList.add('is-open');
-      }
-      function closeAllModals() {
-        document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('is-open'));
-      }
-      document.querySelectorAll('[data-close]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          document.getElementById(btn.getAttribute('data-close'))?.classList.remove('is-open');
-        });
-      });
-      document.querySelectorAll('.modal-backdrop').forEach(bd => {
-        bd.addEventListener('click', e => { if (e.target === bd) bd.classList.remove('is-open'); });
-      });
-      window.addEventListener('keydown', e => { if (e.key === 'Escape') closeAllModals(); });
-
-      let toastTimer = null;
-      function showToast(msg) {
-        const el = document.getElementById('toast');
-        el.textContent = msg;
-        el.classList.remove('hidden');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
-      }
-
-      function speakVoiceLine(text, lang = 'ru-RU') {
-        try {
-          if ('speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-            const utter = new SpeechSynthesisUtterance(text);
-            utter.lang = lang;
-            utter.rate = 1.02;
-            utter.pitch = 0.92;
-            utter.volume = 1.0;
-            window.speechSynthesis.speak(utter);
-          }
-        } catch {}
-      }
-
-      function showSubtitle(text) {
-        const box = document.getElementById('subtitleBox');
-        box.textContent = text;
-        box.classList.remove('hidden');
-        clearTimeout(showSubtitle._t);
-        showSubtitle._t = setTimeout(() => box.classList.add('hidden'), 2800);
-        const spoken = text.includes('«') ? text.split('«')[1].split('»')[0] : text;
-        const lang = text.startsWith('Зеленский') ? 'uk-UA' : 'ru-RU';
-        speakVoiceLine(spoken, lang);
-      }
-
-      // 2.5D рендер бойцов (единый стиль для карточки, лобби и арены)
-      function drawBrawler25D(ctx, id, x, y, angle, scale = 1, bob = 0, shield = false) {
-        const b = ROSTER[id];
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.scale(scale, scale);
-
-        // Тень
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
-        ctx.beginPath();
-        ctx.ellipse(0, 20, 23, 10, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Палитра одежды и кожи (без бледности, узнаваемые силуэты)
-        const palette = {
-          zelensky: { shirt: '#2f5d3a', collar: '#1e3f27', skin: '#e6b28e', hair: '#5c402c', trim: '#4ade80' },
-          putin:    { shirt: '#1e293b', collar: '#e2e8f0', skin: '#dfa886', hair: '#334155', trim: '#dc2626' },
-          trump:    { shirt: '#1d3557', collar: '#ffffff', skin: '#e89b63', hair: '#eab308', trim: '#dc2626' },
-          macron:   { shirt: '#1e3a8a', collar: '#f8fafc', skin: '#e5b394', hair: '#475569', trim: '#ec4899' },
-          karl:     { shirt: '#7e22ce', collar: '#facc15', skin: '#e5b592', hair: '#3b0764', trim: '#facc15' },
-          lukashenko: { shirt: '#3f6212', collar: '#bef264', skin: '#e3ae88', hair: '#cbd5e1', trim: '#a3e635' },
-          yanukovych: { shirt: '#27272a', collar: '#facc15', skin: '#e4ad87', hair: '#475569', trim: '#eab308' }
-        };
-        const p = palette[id] || { shirt: b.color, collar: '#cbd5e1', skin: '#e3ae8b', hair: '#334155', trim: b.accent };
-
-        // Торс / майка / костюм
-        ctx.fillStyle = p.shirt;
-        ctx.strokeStyle = '#090d16';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.roundRect(-17, -3 + bob, 34, 24, 10);
-        ctx.fill();
-        ctx.stroke();
-
-        // Детали одежды
-        if (id === 'zelensky') {
-          // Оливково-зелёная футболка/майка с воротником
-          ctx.strokeStyle = p.collar;
-          ctx.lineWidth = 2.5;
-          ctx.beginPath(); ctx.arc(0, -1 + bob, 7, 0, Math.PI); ctx.stroke();
-        } else if (id === 'putin' || id === 'macron') {
-          // Рубашка и галстук
-          ctx.fillStyle = p.collar;
-          ctx.beginPath(); ctx.moveTo(-5, 0 + bob); ctx.lineTo(5, 0 + bob); ctx.lineTo(0, 14 + bob); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = id === 'putin' ? '#dc2626' : '#2563eb';
-          ctx.fillRect(-2, 2 + bob, 4, 14);
-        } else if (id === 'trump') {
-          // Костюм, белая рубашка и длинный красный галстук
-          ctx.fillStyle = p.collar;
-          ctx.beginPath(); ctx.moveTo(-6, 0 + bob); ctx.lineTo(6, 0 + bob); ctx.lineTo(0, 15 + bob); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = '#dc2626';
-          ctx.fillRect(-2.5, 2 + bob, 5, 18);
-        }
-
-        // Голова с тёплым тоном кожи
-        ctx.fillStyle = p.skin;
-        ctx.strokeStyle = '#090d16';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, -15 + bob, 16, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Глаза и брови
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        ctx.arc(-5.5, -16 + bob, 2.2, 0, Math.PI * 2);
-        ctx.arc(5.5, -16 + bob, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.strokeStyle = p.hair;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(-9, -20 + bob); ctx.lineTo(-2, -19 + bob);
-        ctx.moveTo(2, -19 + bob); ctx.lineTo(9, -20 + bob);
-        ctx.stroke();
-
-        if (id === 'zelensky') {
-          // Короткая причёска, усы и лёгкая щетина
-          ctx.fillStyle = p.hair;
-          ctx.beginPath();
-          ctx.arc(0, -20 + bob, 15.5, Math.PI * 1.05, Math.PI * 1.95);
-          ctx.fill();
-          ctx.fillStyle = 'rgba(72, 49, 34, 0.45)';
-          ctx.beginPath(); ctx.arc(0, -9 + bob, 11, 0, Math.PI); ctx.fill();
-          ctx.fillStyle = '#4b3222';
-          ctx.fillRect(-7, -11 + bob, 14, 3);
-        } else if (id === 'putin') {
-          // Лысый лоб с лёгким бликом
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-          ctx.beginPath();
-          ctx.ellipse(-4, -24 + bob, 6.5, 3, -0.25, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (id === 'trump') {
-          // Объёмная золотисто-рыжая причёска
-          ctx.fillStyle = p.hair;
-          ctx.strokeStyle = '#090d16';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.moveTo(-19, -20 + bob);
-          ctx.quadraticCurveTo(-11, -40 + bob, 9, -36 + bob);
-          ctx.quadraticCurveTo(22, -30 + bob, 19, -18 + bob);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        } else if (id === 'macron') {
-          // Аккуратная причёска
-          ctx.fillStyle = p.hair;
-          ctx.beginPath();
-          ctx.arc(0, -21 + bob, 14.5, Math.PI * 1.05, Math.PI * 1.95);
-          ctx.fill();
-        } else if (id === 'lukashenko') {
-          // Полулысый: залысины сверху, волосы по бокам + блик на темени + густые усы
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
-          ctx.beginPath();
-          ctx.ellipse(0, -25 + bob, 9.5, 4.5, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#cbd5e1';
-          ctx.strokeStyle = '#475569';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(-14, -18 + bob, 4.5, 7.5, -0.2, 0, Math.PI * 2);
-          ctx.ellipse(14, -18 + bob, 4.5, 7.5, 0.2, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-
-          ctx.fillStyle = '#cbd5e1';
-          ctx.beginPath();
-          ctx.ellipse(-5.5, -9.5 + bob, 6, 2.5, -0.15, 0, Math.PI * 2);
-          ctx.ellipse(5.5, -9.5 + bob, 6, 2.5, 0.15, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        if (id === 'yanukovych') {
-          ctx.fillStyle = '#334155';
-          ctx.strokeStyle = '#090d16';
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.moveTo(-18, -19 + bob);
-          ctx.quadraticCurveTo(-6, -35 + bob, 18, -22 + bob);
-          ctx.lineTo(15, -14 + bob);
-          ctx.quadraticCurveTo(0, -24 + bob, -15, -14 + bob);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-          ctx.beginPath();
-          ctx.ellipse(0, -4 + bob, 14, 9, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#1e293b';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(-12, -21 + bob); ctx.lineTo(-3, -20 + bob);
-          ctx.moveTo(3, -20 + bob); ctx.lineTo(12, -21 + bob);
-          ctx.stroke();
-        }
-                // Оружие / указатель направления
-        ctx.rotate(angle);
-        ctx.fillStyle = p.trim;
-        ctx.strokeStyle = '#090d16';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(28, 0);
-        ctx.lineTo(17, -6);
-        ctx.lineTo(17, 6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        if (shield) {
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(0, 0, 31, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      // Карточка бойца
-      let activeCardId = 'zelensky';
-      let activeCardTab = 'attack';
-      let cardAnimRaf = null;
-
-      function openCardModal(id) {
-        activeCardId = id;
-        activeCardTab = 'attack';
-        const b = ROSTER[id];
-        const st = getStats(id);
-        const panel = document.getElementById('cardPanel');
-        panel.className = `bs-panel w-full max-w-2xl p-5 space-y-4 ${b.rarityClass}`;
-        const rarityEl = document.getElementById('cardRarity');
-        rarityEl.textContent = b.rarity;
-        rarityEl.className = 'text-xs font-black uppercase tracking-wider ' + (
-          b.rarityClass === 'rarity-epic' ? 'text-purple-200' :
-          b.rarityClass === 'rarity-chromatic' ? 'text-sky-200' :
-          b.rarityClass === 'rarity-mythic' ? 'text-rose-200' : 'text-amber-200'
-        );
-        document.getElementById('cardName').textContent = b.name;
-        document.getElementById('cardLevelMeta').textContent = `Уровень ${st.level}/${MAX_LEVEL} • ☠ ${st.hp} HP • ⚡ ${st.speed}`;
-        renderCardTab();
-        openModal('cardModal');
-
-        cancelAnimationFrame(cardAnimRaf);
-        const cCanvas = document.getElementById('cardCanvas');
-        const cCtx = cCanvas.getContext('2d');
-        const loop = (t) => {
-          cCtx.clearRect(0, 0, cCanvas.width, cCanvas.height);
-          drawBrawler25D(cCtx, id, 110, 122, Math.sin(t * 0.0018) * 0.4, 2.2, Math.sin(t * 0.004) * 3, false);
-          cardAnimRaf = requestAnimationFrame(loop);
-        };
-        cardAnimRaf = requestAnimationFrame(loop);
-      }
-
-      function renderCardTab() {
-        const b = ROSTER[activeCardId];
-        const st = getStats(activeCardId);
-        const body = document.getElementById('cardTabBody');
-        if (activeCardTab === 'attack') {
-          body.innerHTML = `<div class="font-black text-amber-300 mb-1">${b.attackTitle}</div><div>${b.attackDesc}</div>`;
-        } else if (activeCardTab === 'super') {
-          body.innerHTML = `<div class="font-black text-emerald-300 mb-1">${b.superTitle} (500 урона)</div><div>${b.superDesc}</div>`;
-        } else if (activeCardTab === 'stats') {
-          body.innerHTML = `<div>☠ Здоровье: <b>${st.hp}</b></div><div>💥 Урон: <b>${st.dmg}</b></div><div>⚡ Скорость: <b>${st.speed}</b></div><div>🔋 Обойма: <b>${b.ammo}</b> (${b.reloadSec}с)</div>`;
-        } else {
-          body.textContent = b.desc;
-        }
-        document.querySelectorAll('.card-tab').forEach(btn => {
-          const active = btn.getAttribute('data-tab') === activeCardTab;
-          btn.className = `card-tab px-2.5 py-1 rounded-lg text-xs font-black ${active ? 'bg-purple-600 text-white' : 'bg-slate-800 text-slate-300'}`;
-        });
-      }
-
-      document.querySelectorAll('.card-tab').forEach(btn => {
-        btn.addEventListener('click', () => { activeCardTab = btn.getAttribute('data-tab'); renderCardTab(); });
-      });
-
-      document.getElementById('upgradeBrawlerBtn').addEventListener('click', () => {
-        const lvl = state.levels[activeCardId] || 1;
-        if (lvl >= MAX_LEVEL) return showToast('Максимальный 20 уровень!');
-        if (state.pills <= 0) return showToast('Нужна таблетка-капсула!');
-        state.pills -= 1;
-        state.levels[activeCardId] = lvl + 1;
-        saveState();
-        refreshHud();
-        openCardModal(activeCardId);
-        showToast(`${ROSTER[activeCardId].name} прокачан до ${lvl + 1} ур.!`);
-      });
-
-      document.getElementById('selectBrawlerBtn').addEventListener('click', () => {
-        state.selected = activeCardId;
-        saveState();
-        refreshHud();
-        showToast(`Выбран ${ROSTER[activeCardId].name}`);
-      });
-
-      document.getElementById('trainBrawlerBtn').addEventListener('click', () => {
-        state.selected = activeCardId;
-        saveState();
-        closeAllModals();
-        startMatch(true);
-      });
-
-
-      const I18N = {
-        ru: {
-          profileTitle: '👤 ПРОФИЛЬ', settingsBtn: 'Настройки', settingsTitle: 'НАСТРОЙКИ',
-          nickLabel: 'Никнейм', avatarHint: 'Нажмите на аватарку, чтобы загрузить свою картинку.',
-          statWins: 'Побед', statLosses: 'Поражений', statPlaytime: 'Время в игре',
-          statMaxTrophies: 'Макс. кубков', statDays: 'Дней в игре',
-          langLabel: '1. Язык', fpsLabel: '2. Качество FPS / прорисовки', diffLabel: '3. Сложность',
-          diffEasy: 'Лёгкая', diffMedium: 'Средняя', diffHard: 'Тяжёлая', diffHardcore: 'Хардкорная'
-        },
-        uk: {
-          profileTitle: '👤 ПРОФІЛЬ', settingsBtn: 'Налаштування', settingsTitle: 'НАЛАШТУВАННЯ',
-          nickLabel: 'Нікнейм', avatarHint: 'Натисніть на аватарку, щоб завантажити картинку.',
-          statWins: 'Перемог', statLosses: 'Поразок', statPlaytime: 'Час у грі',
-          statMaxTrophies: 'Макс. кубків', statDays: 'Днів у грі',
-          langLabel: '1. Мова', fpsLabel: '2. Якість FPS / промальовки', diffLabel: '3. Складність',
-          diffEasy: 'Легка', diffMedium: 'Середня', diffHard: 'Важка', diffHardcore: 'Хардкорна'
-        },
-        en: {
-          profileTitle: '👤 PROFILE', settingsBtn: 'Settings', settingsTitle: 'SETTINGS',
-          nickLabel: 'Nickname', avatarHint: 'Tap the avatar to upload your own image.',
-          statWins: 'Wins', statLosses: 'Losses', statPlaytime: 'Playtime',
-          statMaxTrophies: 'Max Trophies', statDays: 'Days Played',
-          langLabel: '1. Language', fpsLabel: '2. FPS / Render Quality', diffLabel: '3. Difficulty',
-          diffEasy: 'Easy', diffMedium: 'Medium', diffHard: 'Hard', diffHardcore: 'Hardcore'
-        },
-        pl: {
-          profileTitle: '👤 PROFIL', settingsBtn: 'Ustawienia', settingsTitle: 'USTAWIENIA',
-          nickLabel: 'Pseudonim', avatarHint: 'Kliknij avatar, aby wgrać własny obrazek.',
-          statWins: 'Zwycięstwa', statLosses: 'Porażki', statPlaytime: 'Czas gry',
-          statMaxTrophies: 'Maks. pucharów', statDays: 'Dni w grze',
-          langLabel: '1. Język', fpsLabel: '2. Jakość FPS / renderowania', diffLabel: '3. Poziom trudności',
-          diffEasy: 'Łatwy', diffMedium: 'Średni', diffHard: 'Trudny', diffHardcore: 'Hardcore'
-        }
+      const state = {
+        tab: "carriers",
+        selectedCarrier: CARRIERS[0].id,
+        selectedAd: AD_LIST[0].id,
+        mode: "carrier",
+        units: [],
+        ads: [],
+        projectiles: [],
+        alerts: {},
+        news: [],
+        view: { lat: 49.5, lon: 31.5, zoom: 1 }
       };
 
-      const DIFF_ORDER = ['easy', 'medium', 'hard', 'hardcore'];
-      function getAllowedDifficulties(brawlerId) {
-        const bt = (state.brawlerTrophies && state.brawlerTrophies[brawlerId]) || 0;
-        if (bt > 3000) return ['hardcore'];
-        if (bt > 2000) return ['hardcore'];
-        if (bt > 1000) return ['medium', 'hard', 'hardcore'];
-        return ['easy', 'medium', 'hard', 'hardcore'];
-      }
-      function enforceDifficultyForSelected() {
-        const allowed = getAllowedDifficulties(state.selected);
-        if (!allowed.includes(state.settings.difficulty)) {
-          state.settings.difficulty = allowed[0];
-          saveState();
-        }
-      }
-      function getDifficultyMults() {
-        const d = state.settings.difficulty || 'medium';
-        if (d === 'easy') return { aiRate: 0.65, dmgMult: 0.75, superRate: 0.65 };
-        if (d === 'hard') return { aiRate: 1.25, dmgMult: 1.2, superRate: 1.25 };
-        if (d === 'hardcore') return { aiRate: 1.55, dmgMult: 1.45, superRate: 1.55 };
-        return { aiRate: 1.0, dmgMult: 1.0, superRate: 1.0 };
-      }
-
-      function applyLanguage() {
-        const dict = I18N[state.settings.lang] || I18N.ru;
-        document.querySelectorAll('[data-i18n]').forEach(el => {
-          const k = el.getAttribute('data-i18n');
-          if (dict[k]) el.textContent = dict[k];
-        });
-      }
-
-      function renderProfileAndSettingsUI() {
-        enforceDifficultyForSelected();
-        renderUpdateSectionUI();
-        applyLanguage();
-        const nick = (state.profile && state.profile.nick) || 'Президент';
-        const avatar = (state.profile && state.profile.avatar) || '';
-        document.getElementById('lobbyNickName').textContent = nick;
-        document.getElementById('profileNickInput').value = nick;
-
-        const badge = document.getElementById('lobbyAvatarBadge');
-        const pImg = document.getElementById('profileAvatarImg');
-        const pLetter = document.getElementById('profileAvatarLetter');
-        const letter = nick.trim().charAt(0).toUpperCase() || 'П';
-        if (avatar) {
-          badge.innerHTML = `<img src="${avatar}" alt="" class="w-full h-full object-cover" />`;
-          pImg.src = avatar; pImg.classList.remove('hidden'); pLetter.classList.add('hidden');
-        } else {
-          badge.textContent = letter;
-          pImg.classList.add('hidden'); pLetter.textContent = letter; pLetter.classList.remove('hidden');
-        }
-
-        state.maxTrophies = Math.max(state.maxTrophies || 0, state.trophies || 0);
-        const mins = Math.floor((state.stats.playtimeSec || 0) / 60);
-        const hrs = Math.floor(mins / 60);
-        const days = Math.max(1, Math.floor((Date.now() - (state.stats.firstSeenMs || Date.now())) / 86400000) + 1);
-        document.getElementById('statWins').textContent = String(state.stats.wins || 0);
-        document.getElementById('statLosses').textContent = String(state.stats.losses || 0);
-        document.getElementById('statPlaytime').textContent = hrs > 0 ? `${hrs}ч ${mins % 60}м` : `${mins}м`;
-        document.getElementById('statMaxTrophies').textContent = String(state.maxTrophies || 0);
-        document.getElementById('statDays').textContent = `${days} д.`;
-
-        document.querySelectorAll('.lang-btn').forEach(b => {
-          b.classList.toggle('ring-2', b.getAttribute('data-lang') === state.settings.lang);
-          b.classList.toggle('ring-sky-300', b.getAttribute('data-lang') === state.settings.lang);
-        });
-        document.querySelectorAll('.fps-btn').forEach(b => {
-          const active = Number(b.getAttribute('data-fps')) === Number(state.settings.fpsCap);
-          b.classList.toggle('ring-2', active); b.classList.toggle('ring-emerald-300', active);
-        });
-
-        const bt = (state.brawlerTrophies && state.brawlerTrophies[state.selected]) || 0;
-        const allowed = getAllowedDifficulties(state.selected);
-        document.getElementById('diffFighterCupInfo').textContent = `${ROSTER[state.selected].name}: ${bt} 🏆 (Всего: ${state.trophies})`;
-        document.querySelectorAll('.diff-btn').forEach(b => {
-          const d = b.getAttribute('data-diff');
-          const ok = allowed.includes(d);
-          b.disabled = !ok;
-          b.classList.toggle('opacity-35', !ok);
-          b.classList.toggle('cursor-not-allowed', !ok);
-          b.classList.toggle('ring-2', d === state.settings.difficulty);
-          b.classList.toggle('ring-white', d === state.settings.difficulty);
-        });
-        document.getElementById('diffLockNote').textContent =
-          bt > 2000 ? 'На бойце >2000 🏆: доступна только Хардкорная.' :
-          bt > 1000 ? 'На бойце >1000 🏆: Лёгкая недоступна.' :
-          'Общие кубки (3000+) не блокируют сложности.';
-      }
-
-      document.getElementById('openProfileBtn').addEventListener('click', () => { renderProfileAndSettingsUI(); openModal('profileModal'); });
-      document.getElementById('openSettingsFromProfileBtn').addEventListener('click', () => { renderProfileAndSettingsUI(); openModal('settingsModal'); });
-      document.getElementById('profileNickInput').addEventListener('input', e => {
-        state.profile.nick = e.target.value.slice(0, 20) || 'Президент';
-        saveState(); renderProfileAndSettingsUI();
-      });
-      document.getElementById('avatarFileInput').addEventListener('change', e => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          state.profile.avatar = String(reader.result || '');
-          saveState(); renderProfileAndSettingsUI(); showToast('Аватарка обновлена!');
-        };
-        reader.readAsDataURL(file);
-      });
-      document.querySelectorAll('.lang-btn').forEach(b => b.addEventListener('click', () => {
-        state.settings.lang = b.getAttribute('data-lang'); saveState(); renderProfileAndSettingsUI();
-      }));
-      document.querySelectorAll('.fps-btn').forEach(b => b.addEventListener('click', () => {
-        state.settings.fpsCap = Number(b.getAttribute('data-fps')); saveState(); renderProfileAndSettingsUI();
-      }));
-      document.querySelectorAll('.diff-btn').forEach(b => b.addEventListener('click', () => {
-        if (b.disabled) return;
-        state.settings.difficulty = b.getAttribute('data-diff'); saveState(); renderProfileAndSettingsUI();
-      }));
-
-      function refreshHud() {
-        renderProfileAndSettingsUI();
-        document.getElementById('trophyCount').textContent = String(state.trophies);
-        document.getElementById('coinsCount').textContent = String(state.coins);
-        document.getElementById('pillsCount').textContent = String(state.pills);
-        document.getElementById('lobbyFighterName').textContent = ROSTER[state.selected].name;
-        const modeObj = MODES.find(m => m.id === state.modeId) || MODES[0];
-        document.getElementById('lobbyModeName').textContent = modeObj.name;
-
-        const allBrawlers = Object.values(ROSTER);
-        const unlockedCount = allBrawlers.filter(b => state.unlocked && state.unlocked[b.id]).length;
-        const badgeEl = document.getElementById('brawlersCountBadge');
-        if (badgeEl) badgeEl.textContent = `${unlockedCount} из ${allBrawlers.length}`;
-
-        const sortMode = document.getElementById('brawlersSortSelect')?.value || 'release';
-        const sortedBrawlers = [...allBrawlers].sort((a, b) => {
-          const sa = getStats(a.id);
-          const sb = getStats(b.id);
-          if (sortMode === 'dmg') return sb.dmg - sa.dmg;
-          if (sortMode === 'hp') return sb.hp - sa.hp;
-          if (sortMode === 'release') return (a.releaseOrder || 99) - (b.releaseOrder || 99);
-          return (sb.rarityRank || 0) - (sa.rarityRank || 0);
-        });
-
-        const grid = document.getElementById('brawlersGrid');
-        grid.innerHTML = '';
-        sortedBrawlers.forEach(b => {
-          const st = getStats(b.id);
-          const card = document.createElement('button');
-          card.className = `bs-panel p-3 flex flex-col items-center gap-1.5 ${b.rarityClass} ${state.selected === b.id ? 'ring-2 ring-white' : ''}`;
-          const bt = (state.brawlerTrophies && state.brawlerTrophies[b.id]) || 0;
-          card.classList.add('transition-transform', 'hover:-translate-y-1', 'active:scale-95');
-          card.innerHTML = `<div class="w-full flex justify-between text-[10px] font-black text-slate-300"><span>Ур.${st.level}</span><span class="text-amber-300">🏆 ${bt}</span></div><canvas class="mini-card-canvas rounded-xl bg-slate-950/70" width="96" height="72" data-brawler="${b.id}"></canvas><div class="text-sm font-black">${b.name}</div>`;
-          card.addEventListener('click', () => openCardModal(b.id));
-          grid.appendChild(card);
-        });
-
-        grid.querySelectorAll('.mini-card-canvas').forEach((mc, idx) => {
-          const mCtx = mc.getContext('2d');
-          const bid = mc.getAttribute('data-brawler');
-          const t = performance.now() * 0.002 + idx;
-          mCtx.clearRect(0, 0, mc.width, mc.height);
-          drawBrawler25D(mCtx, bid, mc.width / 2, mc.height * 0.72, Math.sin(t) * 0.35, 1.05, Math.sin(t * 2) * 2.5, false);
-        });
-        const modesList = document.getElementById('modesList');
-        modesList.innerHTML = '';
-        MODES.forEach(m => {
-          const btn = document.createElement('div');
-          btn.className = `bs-panel p-3.5 text-left cursor-pointer ${state.modeId === m.id ? 'ring-2 ring-sky-400' : ''}`;
-          const tierHtml = m.id === 'boss_survival'
-            ? `<div class="mt-2 flex flex-wrap gap-1">${BOSS_TIERS.map(t => `<button data-btier="${t.tier}" class="btier-btn px-2 py-0.5 rounded bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-[10px] font-black ${(state.bossTier||1)===t.tier?'ring-1 ring-amber-300 text-amber-200':''}">${t.tier}. ${t.name} (${Math.round(t.winChance*1000)/10}%)</button>`).join('')}</div>`
-            : '';
-          btn.innerHTML = `<div class="font-black text-sm text-white">${m.name}</div><div class="text-xs text-slate-300 mt-1">${m.desc}</div>${tierHtml}`;
-          btn.addEventListener('click', e => {
-            const tb = e.target.closest('.btier-btn');
-            if (tb) {
-              e.stopPropagation();
-              state.bossTier = Number(tb.getAttribute('data-btier'));
-            }
-            state.modeId = m.id; saveState(); refreshHud(); closeAllModals();
-          });
-          modesList.appendChild(btn);
-        });
-      }
-
-      document.getElementById('openShopBtn').addEventListener('click', () => openModal('shopModal'));
-      document.getElementById('openBrawlersBtn').addEventListener('click', () => { refreshHud(); openModal('brawlersModal'); });
-      document.getElementById('brawlersSortSelect')?.addEventListener('change', () => refreshHud());
-      document.getElementById('openModesBtn').addEventListener('click', () => { refreshHud(); openModal('modesModal'); });
-      document.getElementById('musicBtn').addEventListener('click', toggleMusic);
-
-      function rollWeighted(table) {
-        const total = table.reduce((s, x) => s + x.w, 0);
-        let r = Math.random() * total;
-        for (const item of table) { r -= item.w; if (r <= 0) return item; }
-        return table[table.length - 1];
-      }
-
-      document.getElementById('buyPillsBtn').addEventListener('click', () => {
-        if (state.coins < 50000) return showToast('Нужно 50 000 монет!');
-        state.coins -= 50000;
-        state.pills += 1;
-        saveState();
-        refreshHud();
-        showToast('+1 красно-белая капсула!');
-      });
-
-      document.getElementById('buyCrateBtn').addEventListener('click', () => {
-        if (state.coins < 1750) return showToast('Недостаточно монет!');
-        state.coins -= 1750;
-        const drop = rollWeighted([
-          { w: 25, label: 'Ничего не выпало', coins: 0, pills: 0 },
-          { w: 42, label: '+750 монет', coins: 750, pills: 0 },
-          { w: 33, label: '+1 капсула', coins: 0, pills: 1 },
-          { w: 22, label: '+1500 монет', coins: 1500, pills: 0 },
-          { w: 14, label: '+2000 монет', coins: 2000, pills: 0 },
-          { w: 8,  label: '+500 монет и +1 капсула', coins: 500, pills: 1 },
-          { w: 4,  label: '+1500 монет и +1 капсула', coins: 1500, pills: 1 },
-          { w: 0.01, label: 'ДЖЕКПОТ: +500 монет и +4 капсулы!', coins: 500, pills: 4 }
-        ]);
-        state.coins += drop.coins;
-        state.pills += drop.pills;
-        saveState();
-        refreshHud();
-        document.getElementById('crateRewardText').textContent = `Президентский чемоданчик: ${drop.label}`;
-        openModal('crateModal');
-      });
-
-      document.getElementById('buyNewYearBtn').addEventListener('click', () => {
-        if (state.coins < 3500) return showToast('Недостаточно монет!');
-        state.coins -= 3500;
-        const drop = rollWeighted([
-          { w: 10, label: 'Боец: Карл (Польша, эпический)!', karl: true },
-          { w: 10, label: 'Боец: Зеленский!', zelensky: true },
-          { w: 0.003, label: '+10 000 монет!', coins: 10000 },
-          { w: 6,  label: '+5 капсул', pills: 5 },
-          { w: 12, label: 'Ничего не выпало' },
-          { w: 43, label: '+500 монет', coins: 500 },
-          { w: 13, label: '+10 кубков', trophies: 10 }
-        ]);
-        if (drop.coins) state.coins += drop.coins;
-        if (drop.pills) state.pills += drop.pills;
-        if (drop.trophies) {
-          state.trophies += drop.trophies;
-          state.brawlerTrophies[state.selected] = (state.brawlerTrophies[state.selected] || 0) + drop.trophies;
-        }
-        if (drop.karl) { state.unlocked.karl = true; state.levels.karl = state.levels.karl || 1; }
-        if (drop.zelensky) { state.unlocked.zelensky = true; }
-        saveState();
-        refreshHud();
-        document.getElementById('crateRewardText').textContent = `Новогодний ящик: ${drop.label}`;
-        openModal('crateModal');
-      });
-
-      const CRATE_CHANCES = {
-        briefcase: {
-          title: '🧳 Президентский чемоданчик — шансы',
-          rows: [
-            ['Ничего не выпало', '25%'],
-            ['+750 монет', '42%'],
-            ['+1 капсула', '33%'],
-            ['+1500 монет', '22%'],
-            ['+2000 монет', '14%'],
-            ['+500 монет и +1 капсула', '8%'],
-            ['+1500 монет и +1 капсула', '4%'],
-            ['Джекпот: +500 монет и +4 капсулы', '0,01%']
-          ]
-        },
-        newyear: {
-          title: 'Новогодний подарочек — шансы',
-          rows: [
-            ['Боец: Карл (в планах)', '—'],
-            ['Боец: Зеленский (эпический)', '10%'],
-            ['+10 000 монет', '0,003%'],
-            ['+5 капсул', '6%'],
-            ['Ничего не выпало', '12%'],
-            ['+500 монет', '43%'],
-            ['+10 кубков', '13%']
-          ]
-        },
-        rocket: {
-          title: 'Ракетный ящик (Ящик диктатора) — шансы',
-          rows: [
-            ['Эпический боец (Зеленский / Карл)', '33%'],
-            ['Хроматический боец (Трамп, Лукашенко)', '28%'],
-            ['Мифический боец (Макрон)', '25%'],
-            ['Легендарный боец (Путин)', '10%'],
-            ['Ничего не выпало', '0,1%']
-          ]
-        }
-      };
-
-      document.querySelectorAll('.open-chances-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const key = btn.getAttribute('data-chances');
-          const cfg = CRATE_CHANCES[key];
-          if (!cfg) return;
-          document.getElementById('chancesTitle').textContent = cfg.title;
-          document.getElementById('chancesList').innerHTML = cfg.rows.map(
-            ([label, pct]) => `<div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700/80"><span>${label}</span><span class="text-amber-300 font-black">${pct}</span></div>`
-          ).join('');
-          openModal('chancesModal');
-        });
-      });
-
-      document.getElementById('buyRocketBtn').addEventListener('click', () => {
-        if (state.coins < 6750) return showToast('Нужно 6 750 монет!');
-        state.coins -= 6750;
-        const tier = rollWeighted([
-          { w: 33, pool: ['zelensky', 'karl'], label: 'Эпический' },
-          { w: 28, pool: ['trump', 'lukashenko'], label: 'Хроматический' },
-          { w: 25, pool: ['macron'], label: 'Мифический' },
-          { w: 10, pool: ['putin'], label: 'Легендарный' },
-          { w: 0.1, empty: true, label: 'Ничего не выпало' }
-        ]);
-        if (tier.empty) {
-          saveState();
-          refreshHud();
-          document.getElementById('crateRewardText').textContent = 'Ящик диктатора: ничего не выпало (0,1%).';
-          openModal('crateModal');
-          return;
-        }
-        const picked = tier.pool[Math.floor(Math.random() * tier.pool.length)];
-        state.unlocked = state.unlocked || {};
-        state.unlocked[picked] = true;
-        state.levels[picked] = state.levels[picked] || 1;
-        saveState();
-        refreshHud();
-        document.getElementById('crateRewardText').textContent = `Ящик диктатора (${tier.label}): ${ROSTER[picked].name}!`;
-        openModal('crateModal');
-      });
-
-      // Холст и матч
-      const canvas = document.getElementById('gameCanvas');
-      const ctx = canvas.getContext('2d');
-      let W = 0, H = 0, dpr = 1;
-      let appMode = 'lobby';
-      let match = null;
-
-      const snow = Array.from({ length: 70 }, () => ({
-        x: Math.random() * 1600,
-        y: Math.random() * 1000,
-        r: 1.5 + Math.random() * 2.5,
-        s: 28 + Math.random() * 40
-      }));
-
-      function resizeCanvas() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        W = window.innerWidth;
-        H = window.innerHeight;
-        canvas.width = Math.floor(W * dpr);
-        canvas.height = Math.floor(H * dpr);
+      function resize() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
-      window.addEventListener('resize', resizeCanvas);
-      resizeCanvas();
+      window.addEventListener("resize", resize);
+      resize();
 
-      function setAppMode(mode) {
-        appMode = mode;
-        document.getElementById('lobbyHud').classList.toggle('is-active', mode === 'lobby');
-        document.getElementById('matchHud').classList.toggle('is-active', mode === 'match');
-      }
-
-      function createFighter(id, brawlerId, team, isPlayer, x, y) {
-        const b = ROSTER[brawlerId];
-        const st = getStats(brawlerId);
+      function geoToPx(lon, lat) {
+        const s = 62 * state.view.zoom;
         return {
-          id, brawlerId, team, isPlayer,
-          x, y, vx: 0, vy: 0, aim: 0,
-          hp: st.hp, maxHp: st.hp, baseMaxHp: st.hp, dmg: st.dmg, speed: st.speed,
-          ammo: b.ammo, maxAmmo: b.ammo, reloadTimer: 0,
-          cubes: 0, alive: true, respawn: 0, shieldTimer: 3.0,
-          superCharge: 0, zelMinigunTimer: 0, zelBeamTick: 0,
-          airTimer: 0, oilBombsLeft: 0, landDecayTimer: 0,
-          jumpTimer: 0, jumpStart: null, jumpEnd: null, jumpDmg: 62, tractorRocketsLeft: 0, tractorHpLoss: 0,
-          aiTimer: 0
+          x: window.innerWidth * 0.5 + (lon - state.view.lon) * s * 1.25,
+          y: window.innerHeight * 0.5 - (lat - state.view.lat) * s
         };
       }
-
-      const BOSS_TIERS = [
-        { tier: 1, name: 'Новичок', winChance: 0.80, bossDmg: 220, bossSpeed: 125, rewardText: '+750 монет' },
-        { tier: 2, name: 'Любитель', winChance: 0.60, bossDmg: 260, bossSpeed: 145, rewardText: '+1 капсула' },
-        { tier: 3, name: 'Средний', winChance: 0.50, bossDmg: 300, bossSpeed: 165, rewardText: 'Ящик президента' },
-        { tier: 4, name: 'Экстремальный', winChance: 0.20, bossDmg: 340, bossSpeed: 185, rewardText: 'Новогодний ящик' },
-        { tier: 5, name: 'Невозможно', winChance: 0.075, bossDmg: 390, bossSpeed: 205, rewardText: 'Ракетный ящик' }
-      ];
-
-      function grantBossSurvivalReward(tier) {
-        state.bossWins = state.bossWins || {};
-        if (state.bossWins[tier]) return 'Уже получено за этот уровень';
-        state.bossWins[tier] = true;
-        if (tier === 1) { state.coins += 750; return '+750 монет'; }
-        if (tier === 2) { state.pills += 1; return '+1 капсула'; }
-        if (tier === 3) { state.coins += 1750; return 'Ящик президента (+1750 🪙)'; }
-        if (tier === 4) { state.coins += 3500; return 'Новогодний ящик (+3500 🪙)'; }
-        if (tier === 5) { state.coins += 6750; return 'Ракетный ящик (+6750 🪙)'; }
-        return '';
+      function pxToGeo(x, y) {
+        const s = 62 * state.view.zoom;
+        return {
+          lon: state.view.lon + (x - window.innerWidth * 0.5) / (s * 1.25),
+          lat: state.view.lat - (y - window.innerHeight * 0.5) / s
+        };
+      }
+      function distKm(aLat, aLon, bLat, bLon) {
+        const R = 6371;
+        const dLat = (bLat - aLat) * Math.PI / 180;
+        const dLon = (bLon - aLon) * Math.PI / 180;
+        const x = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
       }
 
-      function startMatch(isTraining) {
-        const modeObj = MODES.find(m => m.id === state.modeId) || MODES[0];
-        const selId = state.selected;
-        const ids = Object.keys(ROSTER);
-        const mateId = ids.find(x => x !== selId) || 'putin';
+      function pushNews(text, kind = "info") {
+        state.news.unshift({ text, kind, t: new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) });
+        const box = document.getElementById("news-box");
+        box.innerHTML = state.news.slice(0, 20).map(n => `<div class="news-item ${n.kind}">[${n.t}] ${n.text}</div>`).join("");
+      }
 
-        const spawns = [
-          { x: 160, y: 180 }, { x: 230, y: 245 },
-          { x: 1420, y: 180 }, { x: 1350, y: 245 },
-          { x: 1420, y: 870 }, { x: 1350, y: 805 }
-        ];
-
-        const fighters = [createFighter('player', selId, 'blue', true, spawns[0].x, spawns[0].y)];
-        if (isTraining) {
-          for (let i = 0; i < 3; i++) {
-            const bId = ids[(i + 1) % ids.length];
-            const dummy = createFighter(`bot_${i}`, bId, 'red', false, 950 + i * 160, 560 + (i % 2) * 240);
-            dummy.isDummy = true;
-            fighters.push(dummy);
-          }
-          const boss = createFighter('train_boss', 'yanukovych', 'red', false, 1550, 720);
-          boss.hp = 5000;
-          boss.maxHp = 5000;
-          boss.baseMaxHp = 5000;
-          boss.isDummy = true;
-          boss.isBoss = true;
-          fighters.push(boss);
-        } else if (modeObj.id === 'solo') {
-          for (let i = 1; i < 10; i++) {
-            const bId = ids[i % ids.length];
-            const sp = { x: 180 + (i % 5) * 290, y: 180 + Math.floor(i / 5) * 620 };
-            fighters.push(createFighter(`solo_${i}`, bId, `solo_${i}`, false, sp.x, sp.y));
-          }
-        } else if (modeObj.id === 'duo') {
-          fighters.push(createFighter('mate_b', mateId, 'blue', false, spawns[1].x, spawns[1].y));
-          const pairTeams = ['t_red', 't_yel', 't_pur', 't_ora'];
-          for (let t = 0; t < pairTeams.length; t++) {
-            for (let m = 0; m < 2; m++) {
-              const bId = ids[(t + m + 1) % ids.length];
-              const sp = { x: 1220 + (t % 2) * 210, y: 200 + t * 185 + m * 55 };
-              fighters.push(createFighter(`duo_${t}_${m}`, bId, pairTeams[t], false, sp.x, sp.y));
+      function recomputeAlerts() {
+        const next = {};
+        for (const u of state.units) {
+          const covered = [];
+          for (const r of REGIONS) {
+            if (u.nationwide || distKm(u.lat, u.lon, r.lat, r.lon) <= u.rangeKm) {
+              next[r.id] = u.kind === "air" ? "red" : "yellow";
+              covered.push(r.name);
             }
           }
-        } else if (modeObj.id === 'trio') {
-          fighters.push(createFighter('trio_b1', mateId, 'blue', false, 180, 240));
-          fighters.push(createFighter('trio_b2', ids[2], 'blue', false, 230, 300));
-          const teams3 = ['red', 'yellow'];
-          for (const tm of teams3) {
-            for (let m = 0; m < 3; m++) {
-              const bId = ids[(m + (tm === 'red' ? 1 : 2)) % ids.length];
-              const sp = tm === 'red' ? { x: 1380, y: 200 + m * 70 } : { x: 1380, y: 760 + m * 70 };
-              fighters.push(createFighter(`${tm}_${m}`, bId, tm, false, sp.x, sp.y));
-            }
+          if (!u.warned) {
+            u.warned = true;
+            pushNews(
+              u.nationwide
+                ? `Раннее оповещение (${u.name}): тревога по всей стране до пуска.`
+                : `Раннее оповещение (${u.name}, ${u.rangeKm} км): тревога в ${covered.join(", ") || "зоне развёртывания"} до пуска.`,
+              "warn"
+            );
           }
-        } else if (modeObj.id === 'boss_survival') {
-          const tCfg = BOSS_TIERS[(state.bossTier || 1) - 1] || BOSS_TIERS[0];
-          for (let i = 1; i <= 4; i++) {
-            const rndId = ids[Math.floor(Math.random() * ids.length)];
-            fighters.push(createFighter(`surv_bot_${i}`, rndId, 'blue', false, 200 + i * 55, 260 + (i % 2) * 80));
-          }
-          const boss = createFighter('stalin_boss', 'yanukovych', 'red', false, 1500, 780);
-          boss.isBoss = true;
-          boss.isStalinRobot = true;
-          boss.hp = 50000;
-          boss.maxHp = 50000;
-          boss.baseMaxHp = 50000;
-          boss.dmg = tCfg.bossDmg;
-          boss.speed = tCfg.bossSpeed;
-          boss.winChance = tCfg.winChance;
-          boss.tier = tCfg.tier;
-          fighters.push(boss);
+        }
+        state.alerts = next;
+        document.getElementById("hud-alerts").textContent = `Тревог: ${Object.keys(next).length}`;
+      }
+
+      function renderDrawer() {
+        const body = document.getElementById("drawer-body");
+        if (state.tab === "carriers") {
+          body.innerHTML = CARRIERS.map(c => `
+            <div class="card ${state.selectedCarrier === c.id && state.mode === "carrier" ? "selected" : ""}" data-id="${c.id}">
+              <strong>${c.name}</strong> · ${c.ammo}×${c.mun} · ${c.nationwide ? "Вся страна" : c.rangeKm + " км"}
+            </div>
+          `).join("");
+          body.querySelectorAll(".card").forEach(el => el.onclick = () => {
+            state.selectedCarrier = el.dataset.id;
+            state.mode = "carrier";
+            renderDrawer();
+          });
+        } else if (state.tab === "ad") {
+          body.innerHTML = AD_LIST.map(a => `
+            <div class="card ${state.selectedAd === a.id && state.mode === "ad" ? "selected" : ""}" data-id="${a.id}">
+              <strong>${a.name}</strong> · ${a.rangeKm} км · БК ${a.ammo}
+            </div>
+          `).join("");
+          body.querySelectorAll(".card").forEach(el => el.onclick = () => {
+            state.selectedAd = el.dataset.id;
+            state.mode = "ad";
+            renderDrawer();
+          });
         } else {
-          fighters.push(createFighter('ally_1', mateId, 'blue', false, 180, 260));
-          fighters.push(createFighter('ally_2', ids[2], 'blue', false, 230, 320));
-          for (let m = 0; m < 3; m++) {
-            const bId = ids[(m + 1) % ids.length];
-            fighters.push(createFighter(`foe_${m}`, bId, 'red', false, 1380, 440 + m * 80));
-          }
-        }
-
-        const worldW = 2400, worldH = 1600;
-        match = {
-          isTraining,
-          modeId: modeObj.id,
-          modeName: isTraining ? 'ТРЕНИРОВКА' : modeObj.name,
-          worldW, worldH, spawns,
-          fighters,
-          walls: [
-            { x: 460, y: 340, w: 160, h: 56, hp: 9999, destructible: false },
-            { x: 1760, y: 340, w: 160, h: 56, hp: 9999, destructible: false },
-            { x: 1120, y: 720, w: 160, h: 140, hp: 260, destructible: true },
-            { x: 460, y: 1180, w: 160, h: 56, hp: 9999, destructible: false },
-            { x: 1760, y: 1180, w: 160, h: 56, hp: 9999, destructible: false },
-            { x: 940, y: 320, w: 130, h: 52, hp: 9999, destructible: false },
-            { x: 1340, y: 1220, w: 130, h: 52, hp: 9999, destructible: false }
-          ],
-          bushes: [
-            { x: 680, y: 220, w: 220, h: 150 },
-            { x: 1480, y: 220, w: 220, h: 150 },
-            { x: 680, y: 1200, w: 220, h: 150 },
-            { x: 1480, y: 1200, w: 220, h: 150 },
-            { x: 300, y: 720, w: 180, h: 180 },
-            { x: 1920, y: 720, w: 180, h: 180 }
-          ],
-          crates: [
-            { x: 1200, y: 340, hp: 160, broken: false },
-            { x: 1200, y: 1240, hp: 160, broken: false },
-            { x: 780, y: 790, hp: 160, broken: false },
-            { x: 1620, y: 790, hp: 160, broken: false },
-            { x: 1020, y: 600, hp: 160, broken: false },
-            { x: 1380, y: 980, hp: 160, broken: false }
-          ],
-          cubes: [],
-          loveZones: [],
-          bullets: [],
-          tanks: [],
-          trails: [],
-          oilPits: [],
-          fallingBombs: [],
-          beams: [],
-          popups: [],
-          moneyVolleys: [],
-          freezeTimers: {},
-          potatoHolder: null,
-          potatoTick: 0,
-          teamScores: { blue: 0, red: 0 },
-          goals: { blue: 0, red: 0 },
-          ball: { x: 800, y: 525, vx: 0, vy: 0, holder: null },
-          roundPause: 0,
-          gems: [],
-          gemSpawnTimer: 3.0,
-          timeLeft: isTraining ? 9999 : 120,
-          ended: false
-        };
-
-        document.getElementById('matchModeBadge').textContent = match.modeName;
-        document.getElementById('hudFighterName').textContent = ROSTER[selId].name;
-        document.getElementById('superIcon').textContent = (selId === 'putin' || selId === 'lukashenko') ? '🚜' : (selId === 'trump' ? '🛢️' : (selId === 'macron' ? '💗' : '🌿'));
-        document.getElementById('dropOilBtn').classList.add('hidden');
-        setAppMode('match');
-        showToast(isTraining ? 'Тренировка: боты играют за бойцов!' : `${modeObj.name} — старт!`);
-      }
-
-      document.getElementById('playBtn').addEventListener('click', () => startMatch(false));
-      document.getElementById('exitMatchBtn').addEventListener('click', () => { match = null; setAppMode('lobby'); });
-      document.getElementById('backLobbyBtn').addEventListener('click', () => { closeAllModals(); match = null; setAppMode('lobby'); });
-      document.getElementById('retryMatchBtn').addEventListener('click', () => { closeAllModals(); startMatch(match?.isTraining || false); });
-
-      // Управление: левый стик + кнопка ПРИЦЕЛ
-      const input = { moveX: 0, moveY: 0, aimActive: false, aimAngle: 0, aimStartX: 0, aimStartY: 0 };
-      const stickZone = document.getElementById('moveStickZone');
-      const stickKnob = document.getElementById('moveStickKnob');
-      let moveTouchId = null;
-
-      function updateMoveStick(clientX, clientY) {
-        const rect = stickZone.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const maxR = rect.width * 0.36;
-        let dx = clientX - cx, dy = clientY - cy;
-        const dist = Math.hypot(dx, dy);
-        if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
-        input.moveX = dx / maxR;
-        input.moveY = dy / maxR;
-        stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-      }
-
-      stickZone.addEventListener('touchstart', e => {
-        e.preventDefault();
-        const t = e.changedTouches[0];
-        moveTouchId = t.identifier;
-        updateMoveStick(t.clientX, t.clientY);
-      }, { passive: false });
-      stickZone.addEventListener('touchmove', e => {
-        e.preventDefault();
-        for (const t of e.changedTouches) if (t.identifier === moveTouchId) updateMoveStick(t.clientX, t.clientY);
-      }, { passive: false });
-      const endMoveStick = () => { moveTouchId = null; input.moveX = 0; input.moveY = 0; stickKnob.style.transform = 'translate(0px, 0px)'; };
-      stickZone.addEventListener('touchend', endMoveStick);
-      stickZone.addEventListener('touchcancel', endMoveStick);
-
-      // Поддержка клавиатуры (WASD/стрелки + Space для выстрела + Q/E для ульты) без ломки тача
-      const keysDown = new Set();
-      function syncKeysToMove() {
-        if (moveTouchId !== null) return;
-        let kx = 0, ky = 0;
-        if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) kx -= 1;
-        if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) kx += 1;
-        if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) ky -= 1;
-        if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) ky += 1;
-        const len = Math.hypot(kx, ky);
-        if (len > 0) { kx /= len; ky /= len; }
-        input.moveX = kx; input.moveY = ky;
-        stickKnob.style.transform = `translate(${kx * 36}px, ${ky * 36}px)`;
-      }
-      window.addEventListener('keydown', e => {
-        if (appMode !== 'match' || !match) return;
-        if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) {
-          keysDown.add(e.code); syncKeysToMove();
-        } else if (e.code === 'Space') {
-          const player = match.fighters.find(f => f.isPlayer);
-          if (player && player.alive) performAttack(player, findAutoAimAngle(player));
-        } else if (e.code === 'KeyQ' || e.code === 'KeyE') {
-          const player = match.fighters.find(f => f.isPlayer);
-          if (player && player.alive && player.superCharge >= SUPER_COST) activateSuper(player);
-        }
-      });
-      window.addEventListener('keyup', e => {
-        keysDown.delete(e.code); syncKeysToMove();
-      });
-
-      const aimBtn = document.getElementById('aimBtn');
-      function findAutoAimAngle(player) {
-        if (!match || !player) return 0;
-        let best = null, bestD = 999999;
-        for (const f of match.fighters) {
-          if (!f.alive || f.team === player.team) continue;
-          const d = Math.hypot(f.x - player.x, f.y - player.y);
-          if (d < bestD) { bestD = d; best = f; }
-        }
-        return best ? Math.atan2(best.y - player.y, best.x - player.x) : (player.aim || 0);
-      }
-
-      function beginAim(x, y) {
-        const player = match?.fighters.find(f => f.isPlayer);
-        if (!player || !player.alive) return;
-        input.aimActive = true;
-        input.aimStartX = x;
-        input.aimStartY = y;
-        input.aimAngle = findAutoAimAngle(player);
-        player.aim = input.aimAngle;
-      }
-      function moveAim(x, y) {
-        if (!input.aimActive) return;
-        const dx = x - input.aimStartX, dy = y - input.aimStartY;
-        if (Math.hypot(dx, dy) > 12) {
-          input.aimAngle = Math.atan2(dy, dx);
-          const player = match?.fighters.find(f => f.isPlayer);
-          if (player) player.aim = input.aimAngle;
+          body.innerHTML = `<div class="card">Активных тревог: ${Object.keys(state.alerts).length}</div>`;
         }
       }
-      function releaseAim() {
-        if (!input.aimActive) return;
-        input.aimActive = false;
-        const player = match?.fighters.find(f => f.isPlayer);
-        if (player && player.alive) performAttack(player, input.aimAngle);
-      }
 
-      let aimTouchId = null;
-      aimBtn.addEventListener('touchstart', e => {
-        e.preventDefault();
-        const t = e.changedTouches[0];
-        aimTouchId = t.identifier;
-        beginAim(t.clientX, t.clientY);
-      }, { passive: false });
-      aimBtn.addEventListener('touchmove', e => {
-        e.preventDefault();
-        for (const t of e.changedTouches) if (t.identifier === aimTouchId) moveAim(t.clientX, t.clientY);
-      }, { passive: false });
-      const endAimTouch = e => {
-        for (const t of e.changedTouches) if (t.identifier === aimTouchId) { aimTouchId = null; releaseAim(); }
+      document.getElementById("btn-menu").onclick = () => document.getElementById("drawer").classList.toggle("open");
+      document.getElementById("tab-carriers").onclick = () => { state.tab = "carriers"; renderDrawer(); };
+      document.getElementById("tab-ad").onclick = () => { state.tab = "ad"; renderDrawer(); };
+      document.getElementById("tab-news").onclick = () => { state.tab = "news"; renderDrawer(); };
+      document.getElementById("btn-clear").onclick = () => {
+        state.units = []; state.ads = []; state.projectiles = []; state.alerts = {};
+        recomputeAlerts();
       };
-      aimBtn.addEventListener('touchend', endAimTouch, { passive: false });
-      aimBtn.addEventListener('touchcancel', endAimTouch, { passive: false });
-      aimBtn.addEventListener('mousedown', e => beginAim(e.clientX, e.clientY));
-      window.addEventListener('mousemove', e => { if (input.aimActive && aimTouchId === null) moveAim(e.clientX, e.clientY); });
-      window.addEventListener('mouseup', () => { if (input.aimActive && aimTouchId === null) releaseAim(); });
 
-      document.getElementById('superBtn').addEventListener('click', () => {
-        const player = match?.fighters.find(f => f.isPlayer);
-        if (!player || !player.alive || player.superCharge < SUPER_COST) return;
-        activateSuper(player);
+      canvas.addEventListener("pointerdown", (e) => {
+        const pos = pxToGeo(e.clientX, e.clientY);
+        if (state.mode === "carrier") {
+          const spec = CARRIERS.find(c => c.id === state.selectedCarrier);
+          const u = { ...spec, id: Date.now() + Math.random(), lat: pos.lat, lon: pos.lon, ammoLeft: spec.ammo, warned: false };
+          state.units.push(u);
+          recomputeAlerts();
+          for (let i = 0; i < Math.min(2, u.ammoLeft); i++) {
+            u.ammoLeft--;
+            state.projectiles.push({ name: u.mun, lat: u.lat, lon: u.lon, tLat: KYIV.lat, tLon: KYIV.lon, speed: u.speed });
+          }
+          pushNews(`Пуск ${u.mun} с ${u.name} → Киев`, "hit");
+        } else {
+          const spec = AD_LIST.find(a => a.id === state.selectedAd);
+          state.ads.push({ ...spec, id: Date.now() + Math.random(), lat: pos.lat, lon: pos.lon });
+          pushNews(`Развёрнута ПВО «${spec.name}» (${spec.rangeKm} км)`);
+        }
+        document.getElementById("hud-units").textContent = `Носителей: ${state.units.length} · Целей: ${state.projectiles.length}`;
       });
 
-      document.getElementById('dropOilBtn').addEventListener('click', () => {
-        const player = match?.fighters.find(f => f.isPlayer);
-        if (!player || player.brawlerId !== 'trump' || player.airTimer <= 0 || player.oilBombsLeft <= 0) return;
-        dropOilBomb(player);
-      });
-
-      function addPopup(x, y, text, color = '#fff') {
-        match?.popups.push({ x, y, text, color, life: 0.9 });
-      }
-
-      function dealDamage(attacker, target, amount) {
-        if (!match || !target.alive || target.shieldTimer > 0) return;
-        const mult = 1 + (attacker?.cubes || 0) * 0.1;
-        const dmg = Math.max(1, Math.round(amount * mult));
-        target.hp -= dmg;
-        addPopup(target.x, target.y - 26, `-${dmg}`, '#fde047');
-
-        if (attacker && attacker.team !== target.team) {
-          attacker.superCharge = Math.min(SUPER_COST, attacker.superCharge + dmg);
+      function tick(dt) {
+        for (let i = state.projectiles.length - 1; i >= 0; i--) {
+          const p = state.projectiles[i];
+          const dLat = p.tLat - p.lat, dLon = p.tLon - p.lon;
+          const d = Math.hypot(dLat, dLon);
+          if (d < 0.08) { state.projectiles.splice(i, 1); continue; }
+          const step = (p.speed / 3600) * dt * 0.25;
+          p.lat += (dLat / d) * step;
+          p.lon += (dLon / d) * step;
         }
-
-        if (target.hp <= 0) {
-          target.hp = 0;
-          target.alive = false;
-          if (match.modeId === 'duo' && !match.isTraining) {
-            const mateAlive = match.fighters.some(f => f.team === target.team && f.id !== target.id && f.alive);
-            target.respawn = mateAlive ? 10.0 : 999999;
-          } else {
-            target.respawn = match.isTraining ? 2.5 : 8.0;
-          }
-          for (let i = 0; i < Math.max(1, target.cubes); i++) {
-            match.cubes.push({ x: target.x + (Math.random() - 0.5) * 40, y: target.y + (Math.random() - 0.5) * 40 });
-          }
-          target.cubes = 0;
-        }
+        document.getElementById("hud-units").textContent = `Носителей: ${state.units.length} · Целей: ${state.projectiles.length}`;
       }
 
-      function performAttack(f, angle) {
-        if (!f.alive || f.ammo <= 0 || f.airTimer > 0) return;
-        f.ammo -= 1;
-        f.aim = angle;
-
-        if (f.brawlerId === 'zelensky') {
-          const perpX = -Math.sin(angle) * 9;
-          const perpY = Math.cos(angle) * 9;
-          for (const row of [-1, 1]) {
-            for (let i = 0; i < 3; i++) {
-              match.bullets.push({
-                owner: f,
-                x: f.x + perpX * row - Math.cos(angle) * i * 14,
-                y: f.y + perpY * row - Math.sin(angle) * i * 14,
-                vx: Math.cos(angle) * 560,
-                vy: Math.sin(angle) * 560,
-                dmg: f.dmg,
-                life: 0.65,
-                color: '#4ade80'
-              });
-            }
-          }
-        } else if (f.brawlerId === 'putin') {
-          match.tanks.push({
-            owner: f,
-            x: f.x + Math.cos(angle) * 32,
-            y: f.y + Math.sin(angle) * 32,
-            angle, shotsLeft: 2, shotCd: 0.15, dmg: 50, isSuper: false, life: 3.0, color: '#22c55e'
-          });
-        } else if (f.brawlerId === 'trump') {
-          const dist = 210;
-          const tx = Math.max(40, Math.min(match.worldW - 40, f.x + Math.cos(angle) * dist));
-          const ty = Math.max(40, Math.min(match.worldH - 40, f.y + Math.sin(angle) * dist));
-          f.jumpStart = { x: f.x, y: f.y };
-          f.jumpEnd = { x: tx, y: ty };
-          f.jumpTimer = 0.35;
-          f.jumpDmg = Math.random() < 0.5 ? 60 : 65;
-          for (let s = 0; s < 5; s++) {
-            const t = s / 4;
-            match.trails.push({ owner: f, x: f.x + (tx - f.x) * t, y: f.y + (ty - f.y) * t, r: 28, life: 5.0, tick: 0, dps: 12 });
-          }
-        } else if (f.brawlerId === 'macron') {
-          match.bullets.push({
-            owner: f,
-            x: f.x + Math.cos(angle) * 24,
-            y: f.y + Math.sin(angle) * 24,
-            vx: Math.cos(angle) * 520,
-            vy: Math.sin(angle) * 520,
-            dmg: f.dmg,
-            life: 0.72,
-            color: '#f472b6'
-          });
-        } else if (f.brawlerId === 'lukashenko') {
-          for (let i = 0; i < 10; i++) {
-            match.bullets.push({
-              owner: f,
-              x: f.x - Math.cos(angle) * i * 16,
-              y: f.y - Math.sin(angle) * i * 16,
-              vx: Math.cos(angle) * 540,
-              vy: Math.sin(angle) * 540,
-              dmg: 10,
-              life: 0.72,
-              color: '#d97706'
-            });
-          }
-        } else if (f.brawlerId === 'yanukovych') {
-          const spreads = [-0.46, -0.15, 0.15, 0.46];
-          const dist = 310;
-          for (let i = 0; i < 4; i++) {
-            const ang = angle + spreads[i];
-            const tx = Math.max(30, Math.min(match.worldW - 30, f.x + Math.cos(ang) * dist));
-            const ty = Math.max(30, Math.min(match.worldH - 30, f.y + Math.sin(ang) * dist));
-            match.moneyVolleys.push({
-              owner: f, sx: f.x, sy: f.y, tx, ty, t: 0, dur: 0.45 + i * 0.05, dmg: f.dmg, hit: false, arcHeight: 118, radius: 74
-            });
-          }
-        } else if (f.brawlerId === 'karl') {
-          match.bullets.push({
-            owner: f,
-            x: f.x + Math.cos(angle) * 24,
-            y: f.y + Math.sin(angle) * 24,
-            vx: Math.cos(angle) * 580,
-            vy: Math.sin(angle) * 580,
-            dmg: f.dmg,
-            life: 0.75,
-            color: '#facc15'
-          });
-        }
-      }
-
-      function activateSuper(f) {
-        f.superCharge = 0;
-        if (f.brawlerId === 'zelensky') {
-          f.zelMinigunTimer = 10.0;
-          f.hp += 100;
-          f.maxHp = f.baseMaxHp + 100;
-          showSubtitle('Зеленский: «Потужно»');
-          if (f.isPlayer) showToast('Зеленёмёт: 10 сек, +100 HP!');
-        } else if (f.brawlerId === 'putin') {
-          showSubtitle('Путин: «На молоток мачку»');
-          const enemies = match.fighters.filter(e => e.alive && e.team !== f.team);
-          for (let i = 0; i < 5; i++) {
-            const target = enemies[i % Math.max(1, enemies.length)];
-            const ang = target ? Math.atan2(target.y - f.y, target.x - f.x) : f.aim + (i - 2) * 0.25;
-            match.tanks.push({
-              owner: f,
-              x: f.x + Math.cos(ang) * (36 + i * 16),
-              y: f.y + Math.sin(ang) * (36 + i * 16),
-              angle: ang, shotsLeft: 1, shotCd: 0.2 + i * 0.08, dmg: 200, isSuper: true, life: 3.5, color: '#16a34a'
-            });
-          }
-        } else if (f.brawlerId === 'trump') {
-          f.airTimer = 15.0;
-          f.oilBombsLeft = 3;
-          showSubtitle('Трамп: «Я закончу войну за 24 часа»');
-          if (f.isPlayer) {
-            document.getElementById('dropOilBtn').classList.remove('hidden');
-            document.getElementById('oilLeftText').textContent = '3';
-          }
-        } else if (f.brawlerId === 'macron') {
-          showSubtitle('Макрон: «Зеля, я тебя люблю»');
-          match.loveZones.push({
-            owner: f,
-            x: f.x + Math.cos(f.aim) * 110,
-            y: f.y + Math.sin(f.aim) * 110,
-            r: 145, life: 4.0, tick: 0
-          });
-        } else if (f.brawlerId === 'lukashenko') {
-          showSubtitle('Лукашенко: «Дайте картошки»');
-          f.tractorRocketsLeft = 4;
-          f.tractorHpLoss = 500;
-          f.hp = Math.max(1, f.hp - 500);
-          const enemies = match.fighters.filter(e => e.alive && e.team !== f.team);
-          for (let i = 0; i < 4; i++) {
-            const target = enemies[i % Math.max(1, enemies.length)];
-            const tx = target ? target.x : 200 + i * 320;
-            const ty = target ? target.y : 250 + (i % 2) * 450;
-            match.fallingBombs.push({ owner: f, x: tx, y: ty, t: 0, isTractorRocket: true });
-          }
-          f.tractorRocketsLeft = 0;
-          f.hp = Math.min(f.maxHp, f.hp + f.tractorHpLoss);
-          f.tractorHpLoss = 0;
-        } else if (f.brawlerId === 'yanukovych') {
-          showSubtitle('Янукович: «Остановитесь!»');
-          for (const e of match.fighters) {
-            if (!e.alive) continue;
-            match.freezeTimers[e.id] = 7.5;
-            if (e.id === f.id) continue;
-            for (let k = 0; k < 3; k++) {
-              match.moneyVolleys.push({
-                owner: f, sx: f.x, sy: f.y, tx: e.x + (k - 1) * 18, ty: e.y,
-                t: -k * 0.22, dur: 0.45, dmg: 10, hit: false, isTree: true, targetId: e.id, arcHeight: 105, radius: 52
-              });
-            }
-          }
-        } else if (f.brawlerId === 'karl') {
-          showSubtitle('Карл: «Корона Польши!»');
-          f.shieldTimer = Math.max(f.shieldTimer, 3.0);
-        }
-      }
-
-      function dropOilBomb(f) {
-        f.oilBombsLeft -= 1;
-        const tx = Math.max(60, Math.min(match.worldW - 60, f.x + (Math.random() - 0.5) * 320));
-        const ty = Math.max(60, Math.min(match.worldH - 60, f.y + (Math.random() - 0.5) * 320));
-        match.fallingBombs.push({ owner: f, x: tx, y: ty, t: 0 });
-        if (f.isPlayer) document.getElementById('oilLeftText').textContent = String(f.oilBombsLeft);
-      }
-
-      function resolveWalls(f) {
-        for (const w of match.walls) {
-          if (w.hp <= 0) continue;
-          const cx = Math.max(w.x, Math.min(w.x + w.w, f.x));
-          const cy = Math.max(w.y, Math.min(w.y + w.h, f.y));
-          const dx = f.x - cx, dy = f.y - cy;
-          const d = Math.hypot(dx, dy);
-          if (d < 18) {
-            const nx = d > 0.001 ? dx / d : 0;
-            const ny = d > 0.001 ? dy / d : -1;
-            f.x = cx + nx * 18;
-            f.y = cy + ny * 18;
-          }
-        }
-        f.x = Math.max(26, Math.min(match.worldW - 26, f.x));
-        f.y = Math.max(26, Math.min(match.worldH - 26, f.y));
-      }
-
-      let lastTime = performance.now();
-      function frame(now) {
-        const cap = Number(state.settings?.fpsCap || 60);
-        const minInterval = cap >= 120 ? 0 : (1000 / cap);
-        const elapsed = now - lastTime;
-        if (elapsed < minInterval) { requestAnimationFrame(frame); return; }
-        const dt = Math.min(0.05, elapsed / 1000);
-        lastTime = now;
-        if (appMode === 'match' && match && !match.ended) {
-          state.stats.playtimeSec = (state.stats.playtimeSec || 0) + dt;
-        }
-        if (appMode === 'lobby') renderLobby(dt, now);
-        else if (appMode === 'match' && match) { updateMatch(dt); renderMatch(); }
-        requestAnimationFrame(frame);
-      }
-
-      function renderLobby(dt, now) {
-        const grad = ctx.createLinearGradient(0, 0, 0, H);
-        grad.addColorStop(0, '#070b14');
-        grad.addColorStop(0.65, '#111d36');
-        grad.addColorStop(1, '#cbd5e1');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, W, H);
-
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath();
-        ctx.moveTo(0, H * 0.72);
-        ctx.lineTo(W * 0.22, H * 0.42);
-        ctx.lineTo(W * 0.48, H * 0.72);
-        ctx.lineTo(W * 0.78, H * 0.38);
-        ctx.lineTo(W, H * 0.72);
-        ctx.lineTo(W, H);
-        ctx.lineTo(0, H);
-        ctx.closePath();
-        ctx.fill();
-
-        const tx = W * 0.5, ty = H * 0.62;
-        ctx.fillStyle = '#14532d';
-        for (let i = 0; i < 3; i++) {
+      function draw() {
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        for (const r of REGIONS) {
           ctx.beginPath();
-          ctx.moveTo(tx, ty - 110 + i * 34);
-          ctx.lineTo(tx - 46 - i * 16, ty - 38 + i * 34);
-          ctx.lineTo(tx + 46 + i * 16, ty - 38 + i * 34);
+          r.poly.forEach(([lon, lat], i) => {
+            const p = geoToPx(lon, lat);
+            if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+          });
           ctx.closePath();
+          const lvl = state.alerts[r.id];
+          ctx.fillStyle = lvl === "red" ? "rgba(220,38,38,0.45)" : lvl === "yellow" ? "rgba(234,179,8,0.35)" : "#1e293b";
           ctx.fill();
-        }
-        const colors = ['#f43f5e', '#facc15', '#38bdf8', '#4ade80'];
-        for (let i = 0; i < 12; i++) {
-          ctx.fillStyle = colors[i % colors.length];
-          ctx.beginPath();
-          ctx.arc(tx + Math.sin(i * 1.4) * (14 + (i % 5) * 8), ty - 95 + i * 10, 4 + Math.sin(now * 0.006 + i) * 1.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        drawBrawler25D(ctx, state.selected, W * 0.5, H * 0.66, Math.sin(now * 0.0012) * 0.35, 2.1, Math.sin(now * 0.004) * 4, false);
-
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-        for (const s of snow) {
-          s.y += s.s * dt;
-          s.x += Math.sin(now * 0.001 + s.y * 0.01) * 12 * dt;
-          if (s.y > H) { s.y = -10; s.x = Math.random() * W; }
-          ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-
-      function updateMatch(dt) {
-        if (!match.isTraining && !match.ended) {
-          match.timeLeft = Math.max(0, match.timeLeft - dt);
-          const mins = String(Math.floor(match.timeLeft / 60)).padStart(2, '0');
-          const secs = String(Math.floor(match.timeLeft % 60)).padStart(2, '0');
-          document.getElementById('matchTimer').textContent = `${mins}:${secs}`;
-        }
-
-        for (const f of match.fighters) {
-          if (!f.alive) {
-            if (f.respawn < 900000) {
-              f.respawn -= dt;
-              if (f.respawn <= 0) {
-                const sp = match.spawns[Math.floor(Math.random() * match.spawns.length)];
-                f.x = sp.x; f.y = sp.y; f.alive = true;
-                f.hp = f.baseMaxHp; f.maxHp = f.baseMaxHp; f.ammo = f.maxAmmo; f.shieldTimer = 3.0;
-                if (f.isPlayer) showToast('🛡️ Щит возрождения 3 сек!');
-              }
-            }
-            continue;
-          }
-
-          if (f.shieldTimer > 0) f.shieldTimer = Math.max(0, f.shieldTimer - dt);
-
-          if (f.ammo < f.maxAmmo) {
-            f.reloadTimer += dt;
-            if (f.reloadTimer >= ROSTER[f.brawlerId].reloadSec) { f.reloadTimer = 0; f.ammo += 1; }
-          } else f.reloadTimer = 0;
-
-          if (f.zelMinigunTimer > 0) {
-            f.zelMinigunTimer -= dt;
-            f.zelBeamTick += dt;
-            const target = match.fighters.find(e => e.alive && e.team !== f.team && Math.hypot(e.x - f.x, e.y - f.y) < 340);
-            if (target) {
-              f.aim = Math.atan2(target.y - f.y, target.x - f.x);
-              match.beams.push({ x1: f.x, y1: f.y, x2: target.x, y2: target.y, life: 0.08 });
-              if (f.zelBeamTick >= 1.0) { f.zelBeamTick -= 1.0; dealDamage(f, target, 20); }
-            }
-            if (f.zelMinigunTimer <= 0) { f.zelMinigunTimer = 0; f.maxHp = f.baseMaxHp; f.hp = Math.min(f.hp, f.baseMaxHp); }
-          }
-
-          if (f.brawlerId === 'trump' && f.airTimer > 0) {
-            f.airTimer -= dt;
-            if (f.isPlayer) {
-              document.getElementById('dropOilBtn').classList.remove('hidden');
-              document.getElementById('oilLeftText').textContent = String(f.oilBombsLeft);
-            } else if (f.oilBombsLeft > 0 && Math.random() < dt * 1.1) {
-              dropOilBomb(f);
-            }
-            if (f.airTimer <= 0) {
-              f.airTimer = 0;
-              f.landDecayTimer = 10.0;
-              if (f.isPlayer) document.getElementById('dropOilBtn').classList.add('hidden');
-            }
-          }
-
-          if (f.jumpTimer > 0 && f.jumpStart && f.jumpEnd) {
-            f.jumpTimer -= dt;
-            const p = 1 - Math.max(0, f.jumpTimer / 0.35);
-            f.x = f.jumpStart.x + (f.jumpEnd.x - f.jumpStart.x) * p;
-            f.y = f.jumpStart.y + (f.jumpEnd.y - f.jumpStart.y) * p;
-            if (f.jumpTimer <= 0) {
-              for (const e of match.fighters) if (e.alive && e.team !== f.team && Math.hypot(e.x - f.x, e.y - f.y) < 88) dealDamage(f, e, f.jumpDmg);
-              for (const c of match.crates) if (!c.broken && Math.hypot(c.x - f.x, c.y - f.y) < 88) c.hp -= f.jumpDmg;
-            }
-          } else {
-            let mx = 0, my = 0;
-            if (f.isPlayer) { mx = input.moveX; my = input.moveY; }
-            else if (f.isDummy) { mx = 0; my = 0; }
-            else {
-              f.aiTimer -= dt;
-              f.superCharge = Math.min(SUPER_COST, f.superCharge + dt * 14);
-              const enemies = match.fighters.filter(e => e.alive && e.team !== f.team);
-              let nearest = null, bestDist = 999999;
-              for (const e of enemies) {
-                const d = Math.hypot(e.x - f.x, e.y - f.y);
-                if (d < bestDist) { bestDist = d; nearest = e; }
-              }
-              if (f.aiTimer <= 0) {
-                f.aiTimer = 0.55 + Math.random() * 0.55;
-                if (nearest) {
-                  const toEnemy = Math.atan2(nearest.y - f.y, nearest.x - f.x);
-                  const strafe = (Math.random() < 0.5 ? -1 : 1) * 0.55;
-                  const moveAng = bestDist < 170 ? toEnemy + Math.PI * 0.8 + strafe * 0.25 : toEnemy + strafe * 0.4;
-                  f.vx = Math.cos(moveAng);
-                  f.vy = Math.sin(moveAng);
-                  f.aim = toEnemy + (Math.random() - 0.5) * 0.35;
-                  if (bestDist < 420 && f.ammo > 0 && Math.random() < 0.72) performAttack(f, f.aim);
-                  if (f.superCharge >= SUPER_COST && bestDist < 460 && Math.random() < 0.55) {
-                    activateSuper(f);
-                  }
-                } else {
-                  const rnd = Math.random() * Math.PI * 2;
-                  f.vx = Math.cos(rnd);
-                  f.vy = Math.sin(rnd);
-                }
-              }
-              mx = f.vx; my = f.vy;
-            }
-
-            let slowMult = 1;
-            for (const z of match.loveZones) {
-              if (z.owner.team !== f.team && Math.hypot(f.x - z.x, f.y - z.y) < z.r) slowMult = 0.5;
-            }
-            if (!match.freezeTimers[f.id]) {
-              f.x += mx * f.speed * slowMult * dt;
-              f.y += my * f.speed * slowMult * dt;
-            }
-            resolveWalls(f);
-          }
-
-          for (let i = match.cubes.length - 1; i >= 0; i--) {
-            const cb = match.cubes[i];
-            if (Math.hypot(f.x - cb.x, f.y - cb.y) < 34) {
-              f.cubes += 1; f.maxHp += 150; f.hp = Math.min(f.maxHp, f.hp + 150);
-              match.cubes.splice(i, 1);
-            }
-          }
-        }
-
-        for (const c of match.crates) {
-          if (!c.broken && c.hp <= 0) { c.broken = true; match.cubes.push({ x: c.x, y: c.y }); }
-        }
-
-        for (let i = match.bullets.length - 1; i >= 0; i--) {
-          const b = match.bullets[i];
-          b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-          let hit = false;
-          for (const w of match.walls) {
-            if (w.hp <= 0) continue;
-            if (b.x >= w.x && b.x <= w.x + w.w && b.y >= w.y && b.y <= w.y + w.h) {
-              if (w.destructible) w.hp = Math.max(0, w.hp - b.dmg);
-              hit = true; break;
-            }
-          }
-          if (!hit) for (const c of match.crates) if (!c.broken && Math.hypot(b.x - c.x, b.y - c.y) < 28) { c.hp -= b.dmg; hit = true; break; }
-          if (!hit) {
-            for (const f of match.fighters) {
-              if (!f.alive || f.team === b.owner.team || f.airTimer > 0) continue;
-              if (Math.hypot(b.x - f.x, b.y - f.y) < 24) { dealDamage(b.owner, f, b.dmg); hit = true; break; }
-            }
-          }
-          if (hit || b.life <= 0) match.bullets.splice(i, 1);
-        }
-
-        for (let i = match.tanks.length - 1; i >= 0; i--) {
-          const tk = match.tanks[i];
-          tk.life -= dt; tk.shotCd -= dt;
-          const target = match.fighters.find(f => f.alive && f.team !== tk.owner.team && f.airTimer <= 0);
-          if (target) {
-            const ang = Math.atan2(target.y - tk.y, target.x - tk.x);
-            tk.angle = ang;
-            if (Math.hypot(target.x - tk.x, target.y - tk.y) > 140) { tk.x += Math.cos(ang) * 210 * dt; tk.y += Math.sin(ang) * 210 * dt; }
-            if (tk.shotsLeft > 0 && tk.shotCd <= 0) {
-              dealDamage(tk.owner, target, tk.dmg);
-              tk.shotsLeft -= 1; tk.shotCd = 0.45;
-              if (tk.shotsLeft <= 0) tk.life = 0;
-            }
-          }
-          if (tk.life <= 0) match.tanks.splice(i, 1);
-        }
-
-        for (let i = match.trails.length - 1; i >= 0; i--) {
-          const tr = match.trails[i];
-          tr.life -= dt; tr.tick += dt;
-          if (tr.tick >= 1.0) {
-            tr.tick -= 1.0;
-            for (const f of match.fighters) if (f.alive && f.team !== tr.owner.team && Math.hypot(f.x - tr.x, f.y - tr.y) < tr.r) dealDamage(tr.owner, f, tr.dps);
-          }
-          if (tr.life <= 0) match.trails.splice(i, 1);
-        }
-
-        for (let i = match.fallingBombs.length - 1; i >= 0; i--) {
-          const fb = match.fallingBombs[i];
-          fb.t += dt * 1.4;
-          if (fb.t >= 1) {
-            if (fb.isTractorRocket) {
-              for (const e of match.fighters) if (e.alive && e.team !== fb.owner.team && Math.hypot(e.x - fb.x, e.y - fb.y) < 110) dealDamage(fb.owner, e, 160);
-              addPopup(fb.x, fb.y - 20, 'РАКЕТА!', '#a3e635');
-            } else {
-              match.oilPits.push({ owner: fb.owner, x: fb.x, y: fb.y, r: 44 });
-            }
-            match.fallingBombs.splice(i, 1);
-          }
-        }
-        const trump = match.fighters.find(f => f.brawlerId === 'trump');
-        if (trump && trump.airTimer <= 0 && trump.landDecayTimer > 0) {
-          trump.landDecayTimer -= dt;
-          if (trump.landDecayTimer <= 0) match.oilPits = [];
-        }
-        for (const pit of match.oilPits) {
-          for (const f of match.fighters) {
-            if (f.alive && f.team !== pit.owner.team && f.airTimer <= 0 && Math.hypot(f.x - pit.x, f.y - pit.y) < pit.r) {
-              f.hp = 0; f.alive = false; f.respawn = 999999;
-              addPopup(f.x, f.y - 24, 'ЯМА!', '#f59e0b');
-            }
-          }
-        }
-
-        for (let i = match.loveZones.length - 1; i >= 0; i--) {
-          const z = match.loveZones[i];
-          z.life -= dt; z.tick += dt;
-          if (z.tick >= 1.0) {
-            z.tick -= 1.0;
-            for (const f of match.fighters) if (f.alive && f.team !== z.owner.team && Math.hypot(f.x - z.x, f.y - z.y) < z.r) dealDamage(z.owner, f, 40);
-          }
-          if (z.life <= 0) match.loveZones.splice(i, 1);
-        }
-
-        for (let i = match.beams.length - 1; i >= 0; i--) if ((match.beams[i].life -= dt) <= 0) match.beams.splice(i, 1);
-        for (const k of Object.keys(match.freezeTimers)) {
-          match.freezeTimers[k] -= dt;
-          if (match.freezeTimers[k] <= 0) delete match.freezeTimers[k];
-        }
-        for (let i = match.moneyVolleys.length - 1; i >= 0; i--) {
-          const mv = match.moneyVolleys[i];
-          mv.t += dt;
-          if (mv.t >= mv.dur && !mv.hit) {
-            mv.hit = true;
-            for (const e of match.fighters) {
-              if (!e.alive || e.team === mv.owner.team) continue;
-              if (Math.hypot(e.x - mv.tx, e.y - mv.ty) < (mv.radius || 46)) dealDamage(mv.owner, e, mv.dmg);
-            }
-            addPopup(mv.tx, mv.ty - 14, mv.isTree ? '🎄 -10' : '💵 -50', '#facc15');
-            match.moneyVolleys.splice(i, 1);
-          }
-        }
-        for (let i = match.popups.length - 1; i >= 0; i--) { const p = match.popups[i]; p.y -= 32 * dt; if ((p.life -= dt) <= 0) match.popups.splice(i, 1); }
-
-        const player = match.fighters.find(f => f.isPlayer);
-        if (player) {
-          document.getElementById('hudHpText').textContent = `${Math.max(0, Math.ceil(player.hp))}/${player.maxHp}`;
-          document.getElementById('hudHpBar').style.width = `${Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100))}%`;
-          const ammoBar = document.getElementById('hudAmmoBar');
-          ammoBar.innerHTML = '';
-          for (let i = 0; i < player.maxAmmo; i++) {
-            const slot = document.createElement('div');
-            slot.className = `h-2 flex-1 rounded-sm ${i < player.ammo ? 'bg-amber-400' : 'bg-slate-800'}`;
-            ammoBar.appendChild(slot);
-          }
-          const supBtn = document.getElementById('superBtn');
-          document.getElementById('superChargeText').textContent = `${Math.floor(player.superCharge)}/${SUPER_COST}`;
-          supBtn.classList.toggle('border-amber-300', player.superCharge >= SUPER_COST);
-          supBtn.classList.toggle('bg-amber-500/30', player.superCharge >= SUPER_COST);
-        }
-
-        const aliveFighters = match.fighters.filter(f => f.alive);
-        const counterEl = document.getElementById('matchCounter');
-        if (match.modeId === 'solo') {
-          counterEl.textContent = `${aliveFighters.length} ИГР.`;
-        } else if (match.modeId === 'duo' || match.modeId === 'trio') {
-          const aliveTeams = new Set(aliveFighters.map(f => f.team));
-          counterEl.textContent = `${aliveTeams.size} КОМ.`;
-        } else if (match.modeId === 'potato') {
-          counterEl.textContent = `${match.teamScores.blue}:${match.teamScores.red} (40)`;
-        } else if (match.modeId === 'ball') {
-          counterEl.textContent = `⚽ ${match.goals.blue}:${match.goals.red}`;
-        } else if (match.modeId === 'gems') {
-          const bGems = match.fighters.filter(f => f.team === 'blue').reduce((s, x) => s + (x.gems || 0), 0);
-          const rGems = match.fighters.filter(f => f.team !== 'blue').reduce((s, x) => s + (x.gems || 0), 0);
-          counterEl.textContent = `💎 ${bGems}:${rGems}`;
-        } else if (match.modeId === 'boss_survival') {
-          const boss = match.fighters.find(f => f.isStalinRobot);
-          counterEl.textContent = `🤖 ${Math.max(0, Math.ceil(boss?.hp || 0))}`;
-        }
-
-        if (match.modeId === 'potato' && !match.ended) {
-          if (!match.potatoHolder || !match.potatoHolder.alive) {
-            match.potatoHolder = null;
-            for (const f of aliveFighters) {
-              if (Math.hypot(f.x - 1200, f.y - 800) < 42) { match.potatoHolder = f; break; }
-            }
-          }
-          if (match.potatoHolder && match.potatoHolder.alive) {
-            match.potatoTick += dt;
-            if (match.potatoTick >= 1.0) {
-              match.potatoTick -= 1.0;
-              const h = match.potatoHolder;
-              const side = h.team === 'blue' ? 'blue' : 'red';
-              match.teamScores[side] += 2;
-              h.hp = Math.max(1, h.hp - 1);
-              addPopup(h.x, h.y - 44, '+2 🔥', '#fb923c');
-              if (match.teamScores[side] >= 40) {
-                match.ended = true;
-                const win = side === 'blue';
-                if (win) { grantVictoryReward('potato'); saveState(); refreshHud(); }
-                document.getElementById('resultTitle').textContent = win ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ';
-                document.getElementById('resultSub').textContent = `Счёт ${match.teamScores.blue}:${match.teamScores.red}`;
-                openModal('resultModal');
-              }
-            }
-          }
-        }
-
-        if (match.modeId === 'ball' && !match.ended) {
-          if (match.roundPause > 0) {
-            match.roundPause = Math.max(0, match.roundPause - dt);
-            if (match.roundPause === 0) {
-              match.ball = { x: 1200, y: 800, vx: 0, vy: 0, holder: null };
-              for (const f of match.fighters) { f.alive = true; f.hp = f.baseMaxHp; f.shieldTimer = 2.0; }
-            }
-          } else {
-            const b = match.ball;
-            if (!b.holder) {
-              for (const f of aliveFighters) if (Math.hypot(f.x - b.x, f.y - b.y) < 30) { b.holder = f; break; }
-            } else if (b.holder.alive) {
-              b.x = b.holder.x + Math.cos(b.holder.aim) * 26;
-              b.y = b.holder.y + Math.sin(b.holder.aim) * 26;
-              if (b.x < 90) { match.goals.red += 1; b.holder = null; match.roundPause = 3.0; showSubtitle('Гол соперника! Пауза 3 сек'); }
-              else if (b.x > match.worldW - 90) { match.goals.blue += 1; b.holder = null; match.roundPause = 3.0; showSubtitle('ГОЛ! Пауза 3 сек'); }
-            } else b.holder = null;
-            if (match.goals.blue >= 2 || match.goals.red >= 2) {
-              match.ended = true;
-              const win = match.goals.blue >= 2;
-              if (win) { grantVictoryReward('potato'); saveState(); refreshHud(); }
-              document.getElementById('resultTitle').textContent = win ? 'ПОБЕДА 2:0!' : 'ПОРАЖЕНИЕ';
-              document.getElementById('resultSub').textContent = `Голы: ${match.goals.blue}:${match.goals.red}`;
-              openModal('resultModal');
-            }
-          }
-        }
-
-        if (match.modeId === 'gems' && !match.ended) {
-          match.gemSpawnTimer -= dt;
-          if (match.gemSpawnTimer <= 0) {
-            match.gemSpawnTimer = 5.0;
-            match.gems.push({ x: 1170 + Math.random() * 60, y: 770 + Math.random() * 60 });
-          }
-          for (let i = match.gems.length - 1; i >= 0; i--) {
-            const g = match.gems[i];
-            for (const f of aliveFighters) {
-              if (Math.hypot(f.x - g.x, f.y - g.y) < 32) {
-                f.gems = (f.gems || 0) + 1;
-                match.gems.splice(i, 1);
-                break;
-              }
-            }
-          }
-          if (match.timeLeft <= 0) {
-            const bGems = match.fighters.filter(f => f.team === 'blue').reduce((s, x) => s + (x.gems || 0), 0);
-            const rGems = match.fighters.filter(f => f.team !== 'blue').reduce((s, x) => s + (x.gems || 0), 0);
-            match.ended = true;
-            const win = bGems >= rGems;
-            if (win) { grantVictoryReward('gems'); saveState(); refreshHud(); }
-            document.getElementById('resultTitle').textContent = win ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ';
-            document.getElementById('resultSub').textContent = `Кристаллы: ${bGems}:${rGems}`;
-            openModal('resultModal');
-          }
-        }
-
-        if (match.modeId === 'boss_survival' && !match.ended) {
-          const boss = match.fighters.find(f => f.isStalinRobot);
-          const blueAlive = match.fighters.some(f => f.team === 'blue' && f.alive);
-          if (!boss || !boss.alive) {
-            match.ended = true;
-            const luckyRoll = Math.random() < (boss?.winChance ?? 0.5);
-            const tCfg = BOSS_TIERS[(state.bossTier || 1) - 1] || BOSS_TIERS[0];
-            if (luckyRoll) {
-              const rew = grantBossSurvivalReward(tCfg.tier);
-              state.stats.wins = (state.stats.wins || 0) + 1;
-              saveState(); refreshHud();
-              document.getElementById('resultTitle').textContent = `ПОБЕДА! (${tCfg.name})`;
-              document.getElementById('resultSub').textContent = `Награда: ${rew}`;
-            } else {
-              state.stats.losses = (state.stats.losses || 0) + 1;
-              saveState(); renderProfileAndSettingsUI();
-              document.getElementById('resultTitle').textContent = 'НЕ ПОВЕЗЛО';
-              document.getElementById('resultSub').textContent = `Шанс победы на уровне «${tCfg.name}» — ${tCfg.winChance * 100}%.`;
-            }
-            openModal('resultModal');
-          } else if (!blueAlive) {
-            match.ended = true;
-            state.stats.losses = (state.stats.losses || 0) + 1;
-            saveState(); renderProfileAndSettingsUI();
-            document.getElementById('resultTitle').textContent = 'ПОРАЖЕНИЕ';
-            document.getElementById('resultSub').textContent = 'Робот-Сталин снёс команду.';
-            openModal('resultModal');
-          }
-        }
-        if ((match.modeId === 'solo' || match.modeId === 'duo' || match.modeId === 'trio') && !match.isTraining && !match.ended) {
-          const blueActive = match.fighters.some(f => f.team === 'blue' && (f.alive || f.respawn < 900000));
-          const enemyTeams = new Set(match.fighters.filter(f => f.team !== 'blue' && (f.alive || f.respawn < 900000)).map(f => f.team));
-          if (!blueActive || enemyTeams.size === 0) {
-            match.ended = true;
-            const win = blueActive && enemyTeams.size === 0;
-            if (win) { state.stats.wins = (state.stats.wins || 0) + 1; grantVictoryReward(match.modeId); saveState(); refreshHud(); } else { state.stats.losses = (state.stats.losses || 0) + 1; saveState(); renderProfileAndSettingsUI(); }
-            document.getElementById('resultTitle').textContent = win ? 'ПОБЕДА!' : 'ВЫБЫВАНИЕ';
-            document.getElementById('resultSub').textContent = win ? '+80 монет, +1 таблетка и +10 кубков!' : 'Вы выбыли из столкновения.';
-            openModal('resultModal');
-          }
-        }
-      }
-
-      function renderMatch() {
-        const player = match.fighters.find(f => f.isPlayer) || match.fighters[0];
-        const camX = Math.max(0, Math.min(match.worldW - W, (player?.x || W / 2) - W / 2));
-        const camY = Math.max(0, Math.min(match.worldH - H, (player?.y || H / 2) - H / 2));
-
-        ctx.fillStyle = '#090d16';
-        ctx.fillRect(0, 0, W, H);
-        ctx.save();
-        ctx.translate(-camX, -camY);
-
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(0, 0, match.worldW, match.worldH);
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.08)';
-        ctx.lineWidth = 1;
-        for (let x = 0; x <= match.worldW; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, match.worldH); ctx.stroke(); }
-        for (let y = 0; y <= match.worldH; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(match.worldW, y); ctx.stroke(); }
-
-        for (const z of match.loveZones) {
-          const wGrad = ctx.createRadialGradient(z.x, z.y, 12, z.x, z.y, z.r);
-          wGrad.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
-          wGrad.addColorStop(0.65, 'rgba(14, 165, 233, 0.22)');
-          wGrad.addColorStop(1, 'rgba(244, 114, 182, 0.08)');
-          ctx.fillStyle = wGrad; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#e0f2fe'; ctx.beginPath(); ctx.arc(z.x, z.y - 8, 14, 0, Math.PI * 2); ctx.fill();
-        }
-        for (const tr of match.trails) {
-          ctx.fillStyle = 'rgba(249, 115, 22, 0.36)';
-          ctx.beginPath(); ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2); ctx.fill();
-        }
-        for (const fb of match.fallingBombs) {
-          const p = Math.min(1, fb.t);
-          ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)'; ctx.lineWidth = 2.5;
-          ctx.beginPath(); ctx.arc(fb.x, fb.y, 44 * (1.4 - p * 0.4), 0, Math.PI * 2); ctx.stroke();
-          ctx.fillStyle = '#f59e0b';
-          ctx.beginPath(); ctx.arc(fb.x, fb.y - (1 - p) * 140, 10, 0, Math.PI * 2); ctx.fill();
-        }
-        for (const pit of match.oilPits) {
-          ctx.fillStyle = '#090d16'; ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(pit.x, pit.y, pit.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
-        for (const w of match.walls) {
-          if (w.hp <= 0) continue;
-          ctx.fillStyle = w.destructible ? '#78716c' : '#475569'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
-          ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeRect(w.x, w.y, w.w, w.h);
-        }
-        for (const c of match.crates) {
-          if (c.broken) continue;
-          ctx.fillStyle = '#b45309'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3;
-          ctx.fillRect(c.x - 24, c.y - 24, 48, 48); ctx.strokeRect(c.x - 24, c.y - 24, 48, 48);
-        }
-        for (const cb of match.cubes) {
-          ctx.fillStyle = '#a855f7';
-          ctx.beginPath(); ctx.arc(cb.x, cb.y, 12, 0, Math.PI * 2); ctx.fill();
-        }
-        if (match.modeId === 'potato' && !match.potatoHolder) {
-          ctx.fillStyle = '#f97316'; ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(1200, 800, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
-        if (match.modeId === 'ball') {
-          ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(match.ball.x, match.ball.y, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
-        for (const g of match.gems) {
-          ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(g.x, g.y, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
-
-        // Улучшенный прицел Brawl Stars при удержании ПРИЦЕЛ (сектор + двойные линии + маркер цели)
-        if (input.aimActive && player && player.alive) {
-          const range = player.brawlerId === 'trump' ? 210 : (player.brawlerId === 'putin' ? 300 : 320);
-          const ex = player.x + Math.cos(player.aim) * range, ey = player.y + Math.sin(player.aim) * range;
-          ctx.save();
-          ctx.globalAlpha = 0.8;
-          ctx.strokeStyle = player.brawlerId === 'zelensky' ? '#4ade80' : '#fde047';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(player.x, player.y);
-          ctx.lineTo(ex, ey);
+          ctx.strokeStyle = "#94a3b8";
           ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(ex, ey, player.brawlerId === 'trump' ? 36 : 8, 0, Math.PI * 2);
-          ctx.stroke();
-          if (player.brawlerId === 'yanukovych') {
-            const spreads = [-0.46, -0.15, 0.15, 0.46];
-            for (const sp of spreads) {
-              const ang = player.aim + sp;
-              const px = player.x + Math.cos(ang) * 310;
-              const py = player.y + Math.sin(ang) * 310;
-              ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-              ctx.lineWidth = 2.5;
-              ctx.beginPath(); ctx.arc(px, py, 34, 0, Math.PI * 2); ctx.stroke();
-              ctx.fillStyle = '#facc15';
-              ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
-            }
-          }
-          ctx.restore();
+          const c = geoToPx(r.lon, r.lat);
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "11px system-ui";
+          ctx.fillText(r.name, c.x - 18, c.y);
         }
-
-        for (const tk of match.tanks) {
-          ctx.save(); ctx.translate(tk.x, tk.y); ctx.rotate(tk.angle);
-          ctx.fillStyle = tk.color; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3;
-          const s = tk.isSuper ? 1.25 : 1.0; ctx.scale(s, s);
-          ctx.fillRect(-20, -14, 40, 28); ctx.strokeRect(-20, -14, 40, 28);
-          ctx.fillRect(4, -5, 22, 10); ctx.restore();
-        }
-        for (const b of match.bullets) {
-          ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill();
-        }
-        for (const mv of match.moneyVolleys) {
-          if (mv.t < 0) continue;
-          const p = Math.min(1, mv.t / mv.dur);
-          const x = mv.sx + (mv.tx - mv.sx) * p;
-          const y = mv.sy + (mv.ty - mv.sy) * p - Math.sin(p * Math.PI) * (mv.arcHeight || 52);
-          ctx.fillStyle = mv.isTree ? '#22c55e' : '#facc15';
-          ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(x, y, mv.isTree ? 9 : 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
-                for (const bm of match.beams) {
-          ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 12;
-          ctx.beginPath(); ctx.moveTo(bm.x1, bm.y1); ctx.lineTo(bm.x2, bm.y2); ctx.stroke();
-        }
-        for (const f of match.fighters) {
-          if (!f.alive) continue;
-          if (f.isStalinRobot) {
-            ctx.save(); ctx.translate(f.x, f.y);
-            ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(0, 38, 56, 20, 0, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#334155'; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 5;
-            ctx.beginPath(); ctx.roundRect(-42, -16, 84, 62, 16); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#475569'; ctx.beginPath(); ctx.arc(0, -34, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#1e293b'; ctx.fillRect(-38, -68, 76, 16);
-            ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(-12, -36, 5, 0, Math.PI * 2); ctx.arc(12, -36, 5, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.ellipse(0, -22, 16, 8, 0, 0, Math.PI * 2); ctx.fill();
+        for (const u of state.units) {
+          const s = geoToPx(u.lon, u.lat);
+          if (!u.nationwide) {
+            const rad = (u.rangeKm / 111) * 62 * state.view.zoom;
+            ctx.save();
+            ctx.strokeStyle = "rgba(239,68,68,0.55)";
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, Math.PI * 2); ctx.stroke();
             ctx.restore();
-          } else {
-            drawBrawler25D(ctx, f.brawlerId, f.x, f.y, f.aim, f.airTimer > 0 ? 1.35 : 1.0, f.airTimer > 0 ? -18 : 0, f.shieldTimer > 0);
+            ctx.fillStyle = "#fca5a5";
+            ctx.fillText(`Зона ${u.rangeKm} км`, s.x + 10, s.y + 14);
           }
-          if (match.freezeTimers[f.id]) {
-            ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.arc(f.x, f.y, 26, 0, Math.PI * 2); ctx.stroke();
-          }
-          const bw = 64;
-          ctx.fillStyle = 'rgba(2, 6, 23, 0.85)'; ctx.fillRect(f.x - bw / 2, f.y - 46, bw, 10);
-          ctx.fillStyle = f.team === 'blue' ? '#22c55e' : '#ef4444';
-          ctx.fillRect(f.x - bw / 2, f.y - 46, bw * Math.max(0, f.hp / f.maxHp), 10);
-          ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(`${Math.ceil(f.hp)}/${f.maxHp}`, f.x, f.y - 39);
+          ctx.fillStyle = "#f8fafc";
+          ctx.beginPath(); ctx.arc(s.x, s.y, 5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillText(`${u.name} (${u.ammoLeft})`, s.x + 10, s.y - 6);
         }
-        ctx.fillStyle = 'rgba(21, 128, 61, 0.52)';
-        for (const bu of match.bushes) { ctx.beginPath(); ctx.roundRect(bu.x, bu.y, bu.w, bu.h, 24); ctx.fill(); }
-        for (const p of match.popups) {
-          ctx.fillStyle = p.color; ctx.font = '900 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(p.text, p.x, p.y);
+        for (const a of state.ads) {
+          const s = geoToPx(a.lon, a.lat);
+          const rad = (a.rangeKm / 111) * 62 * state.view.zoom;
+          ctx.strokeStyle = a.isReb ? "rgba(192,132,252,0.55)" : "rgba(56,189,248,0.35)";
+          ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = "#38bdf8";
+          ctx.fillRect(s.x - 4, s.y - 4, 8, 8);
         }
-        ctx.restore();
+        for (const p of state.projectiles) {
+          const s = geoToPx(p.lon, p.lat);
+          ctx.fillStyle = "#ef4444";
+          ctx.beginPath(); ctx.arc(s.x, s.y, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillText(p.name, s.x + 8, s.y);
+        }
       }
 
-
-      function renderUpdateSectionUI() {
-        const badge = document.getElementById('buildVersionBadge');
-        if (badge) badge.textContent = BUILD_VERSION;
-        const info = document.getElementById('updateStatusText');
-        if (!info) return;
-        const savedVer = localStorage.getItem('president_brawl_applied_version') || BUILD_VERSION;
-        info.textContent = `Текущая версия: ${BUILD_VERSION} (сейв-метка: ${savedVer}). Поддерживается проверка манифеста и установка нового .html с сохранением прогресса.`;
-      }
-
-      document.getElementById('checkUpdateBtn')?.addEventListener('click', async () => {
-        const statusEl = document.getElementById('updateStatusText');
-        saveState();
-        localStorage.setItem('president_brawl_applied_version', BUILD_VERSION);
-        if (!UPDATE_MANIFEST_URL) {
-          if (statusEl) statusEl.textContent = `Актуальна локальная сборка ${BUILD_VERSION}. Ссылка на сервер обновлений не задана — выберите новый .html файл рядом или загрузите игру на хостинг.`;
-          showToast(`Версия ${BUILD_VERSION}: сервер обновлений не настроен`);
-          return;
-        }
-        try {
-          const resp = await fetch(UPDATE_MANIFEST_URL, { cache: 'no-store' });
-          const data = await resp.json();
-          if (data && data.version && data.version !== BUILD_VERSION) {
-            if (statusEl) statusEl.textContent = `Доступно обновление ${data.version}: ${data.notes || 'новая версия'}.`;
-            if (data.url && confirm(`Найдено обновление ${data.version}. Открыть/скачать?`)) {
-              window.open(data.url, '_blank', 'noopener');
-            }
-          } else {
-            if (statusEl) statusEl.textContent = `Установлена самая новая версия (${BUILD_VERSION}).`;
-            showToast('Обновлений нет');
-          }
-        } catch {
-          if (statusEl) statusEl.textContent = 'Не удалось проверить обновления по сети (офлайн или CORS). Используйте «Установить .html».';
-          showToast('Ошибка проверки сети');
-        }
-      });
-
-      document.getElementById('updateFileInput')?.addEventListener('change', e => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        saveState();
-        const reader = new FileReader();
-        reader.onload = () => {
-          const htmlText = String(reader.result || '');
-          if (!htmlText.includes('<html') && !htmlText.includes('gameCanvas')) {
-            showToast('Файл не похож на сборку игры');
-            return;
-          }
-          const blob = new Blob([htmlText], { type: 'text/html;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          showToast('Прогресс сохранён, открываю обновление...');
-          window.location.href = url;
-        };
-        reader.readAsText(file, 'utf-8');
-      });
-
-      refreshHud();
-      requestAnimationFrame(frame);
+      renderDrawer();
+      let last = performance.now();
+      (function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        tick(dt);
+        draw();
+        requestAnimationFrame(loop);
+      })(last);
     })();
   </script>
 </body>
